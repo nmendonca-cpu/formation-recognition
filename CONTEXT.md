@@ -267,6 +267,7 @@ Known admin emails include:
 - Added Run Game Mode with formation/front/scheme selectors, Outside Zone/Power/Counter variants, quiz scoring, and admin pill adjustments.
 - Updated Run Game Mode edge alignment and blocking rules across Dog, Trips, Trey, and Doubles.
 - Added/updated Bunch landmarks for Formation Trainer quiz and fixed wing answers to use the same selectable off-ball wing landmark in Dog, B Trips, Bunch, and Bunch Closed.
+- Added a B Trey Formation Trainer offensive landmark at the Z answer-key position so Z can snap to the correct wing/flex placement.
 - Confirmed `lib/supabase/client.ts` correctly imports `createBrowserClient`; any `reateBrowserClient` diagnostic is stale editor cache if TypeScript passes.
 
 ## Prompting Guidance For Future AI Sessions

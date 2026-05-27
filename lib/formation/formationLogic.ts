@@ -572,6 +572,13 @@ export function getOffenseBuildLandmarks(formation?: FormationMeta): Landmark[] 
       });
   }
 
+  if (formation?.name.startsWith("B Trey")) {
+    const z = formation.players.find((player) => player.id === "Z");
+    if (z) {
+      landmarks.push({ id: `o-b-trey-z-${formation.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, x: z.x, y: z.y, layer: "offense" });
+    }
+  }
+
   return dedupeLandmarks(landmarks);
 }
 
