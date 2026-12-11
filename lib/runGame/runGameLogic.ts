@@ -61,7 +61,6 @@ export const RUN_GAME_FORMATIONS: RunGameFormation[] = [
 
 export const RUN_GAME_FRONTS: RunGameFront[] = [
   { id: "even_over", name: "Even (Over)" },
-  { id: "even_under", name: "Even (Under)" },
 ];
 
 export const RUN_GAME_BLOCKERS: RunGameBlockerId[] = ["LT", "LG", "C", "RG", "RT", "TE", "H"];

@@ -4,7 +4,7 @@
 - D labels: `SDE`, `WDE`, `N`, `T`, `Mike`, `Will`, `BS`, `Ni` (when in box).
 - Formations: Doubles, Dog, Trips, Trey. 4-4 base; omit Ni if displaced by slot.
 - TE generally off ball.
-- Fronts: `Even (Over)` = 1T away, 3T to run strength. `Even (Under)` = reverse.
+- `Even (Over)` is the only selectable front. Align 1T away from run strength and 3T toward it. The `Even (Under)` logic is retained for later use.
 - Edges: `7T` vs TE or wing; `9T` vs TE + wing. (Run Game only; don't change Alignment/Blitz.)
 
 ## Drawing
