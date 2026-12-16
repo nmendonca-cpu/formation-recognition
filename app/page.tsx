@@ -332,6 +332,13 @@ const blitzRendererDeps: BlitzRendererDeps = {
   getRunFitArrowStroke,
 };
 
+function randomOpenLandmark(landmarks: Landmark[], placed: PlayerDot[], minDist = 2, randomRoll = Math.random()): Landmark | null {
+  const openLandmarks = landmarks.filter((landmark) =>
+    placed.every((player) => Math.hypot(landmark.x - player.x, landmark.y - player.y) > minDist),
+  );
+  return openLandmarks[Math.floor(randomRoll * openLandmarks.length)] ?? null;
+}
+
 function Circle({ player, sublabel, color = "bg-orange-600", text = "text-white", border = "border-white/30", className = "" }: {
   player: PlayerDot;
   sublabel?: string;
@@ -2982,8 +2989,14 @@ const existingStats =
   };
 
   const addDefender = (id: string) => {
-    if (alignmentPlayers.some((p) => p.id === id)) return;
-    setAlignmentPlacements((prev) => ({ ...prev, [formationKey]: [...alignmentPlayers, { id, x: 50, y: 80 }] }));
+    const randomRoll = Math.random();
+    setAlignmentPlacements((prev) => {
+      const placedPlayers = prev[formationKey] ?? [];
+      if (placedPlayers.some((player) => player.id === id)) return prev;
+
+      const point = randomOpenLandmark(alignmentLandmarks, placedPlayers, 2, randomRoll) ?? { x: 50, y: 80 };
+      return { ...prev, [formationKey]: [...placedPlayers, { id, x: point.x, y: point.y }] };
+    });
   };
 
   const moveDefender = (id: string, x: number, y: number) => {
@@ -3000,10 +3013,7 @@ const existingStats =
       if (placedPlayers.some((player) => player.id === id)) return prev;
 
       const occupied = [...baseLine(false), ...placedPlayers];
-      const openLandmarks = offenseLandmarks.filter((landmark) =>
-        occupied.every((player) => Math.hypot(landmark.x - player.x, landmark.y - player.y) > 2),
-      );
-      const point = openLandmarks[Math.floor(randomRoll * openLandmarks.length)]
+      const point = randomOpenLandmark(offenseLandmarks, occupied, 2, randomRoll)
         ?? nearestLandmark(50, 80, offenseLandmarks);
       return { ...prev, [formationKey]: [...placedPlayers, { id, x: point.x, y: point.y }] };
     });
