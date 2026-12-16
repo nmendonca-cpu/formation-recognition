@@ -110,6 +110,7 @@ import {
   PERSONNEL_OPTIONS,
   PLAYBOOK_OPTIONS,
   WING_Y,
+  baseLine,
   buildFoothillFormation,
   buildProFormation,
   buildWingTFormation,
@@ -865,7 +866,7 @@ function TrainingField({
             className={`absolute -translate-x-1/2 -translate-y-1/2 ${showOffenseFeedback ? "pointer-events-none z-10" : ""}`}
             style={{ left: `${showOffenseFeedback ? x : clamp(x + offenseGhostOffset, 2, 98)}%`, top: `${maybeFlipY(p.y, flipOffense)}%` }}
           >
-            <div className={`flex items-center justify-center rounded-full border-2 text-[10px] font-bold text-slate-900 ${showOffenseFeedback ? "h-8 w-8 border-yellow-400 bg-yellow-100" : "h-10 w-10 border-red-300 border-dashed bg-white/80"}`}>{p.id}</div>
+            <div className={`flex h-10 w-10 items-center justify-center rounded-full border-2 text-[10px] font-bold text-slate-900 ${showOffenseFeedback ? "border-yellow-400 bg-yellow-100" : "border-red-300 border-dashed bg-white/80"}`}>{p.id}</div>
           </div>
         );
       })}
@@ -2982,9 +2983,19 @@ const existingStats =
   };
 
   const addOffense = (id: string) => {
-    if (offenseBuildPlayers.some((p) => p.id === id)) return;
-    const defaultPoint = nearestLandmark(50, 80, offenseLandmarks);
-    setOffensePlacements((prev) => ({ ...prev, [formationKey]: [...offenseBuildPlayers, { id, x: defaultPoint.x, y: defaultPoint.y }] }));
+    const randomRoll = Math.random();
+    setOffensePlacements((prev) => {
+      const placedPlayers = prev[formationKey] ?? [];
+      if (placedPlayers.some((player) => player.id === id)) return prev;
+
+      const occupied = [...baseLine(false), ...placedPlayers];
+      const openLandmarks = offenseLandmarks.filter((landmark) =>
+        occupied.every((player) => Math.hypot(landmark.x - player.x, landmark.y - player.y) > 2),
+      );
+      const point = openLandmarks[Math.floor(randomRoll * openLandmarks.length)]
+        ?? nearestLandmark(50, 80, offenseLandmarks);
+      return { ...prev, [formationKey]: [...placedPlayers, { id, x: point.x, y: point.y }] };
+    });
   };
 
   const moveOffense = (id: string, x: number, y: number) => {
