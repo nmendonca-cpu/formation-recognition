@@ -6,6 +6,7 @@
 - X on ball unless formation exception. Off-ball receivers visibly off.
 - TE/wing: tight to EMOLOS or flexed to slot.
 - Empty: keep structure, RB to slot opposite pass strength (unless exception).
+- Backfield: `o-qb-gun` is the shared center landmark for the gun QB and the under-center RB, about 5 yards deep. Offset gun RBs use `o-rb-left` or `o-rb-right`. The Pro FB depth is halfway between the under-center QB and the RB.
 - Quiz answers must use the same selectable landmarks as users.
 - Wing answers (Dog, B Trips, Bunch, Bunch Closed) = off-ball wing landmark next to tackle, not attached TE.
 - B Trey: Z answer-key landmark at wing/flex spot.

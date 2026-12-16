@@ -73,7 +73,7 @@ export const OFF_Y = 28;
 export const WING_Y = LOS_Y - (LOS_Y - OFF_Y) * 0.75;
 export const QB_UNDER_Y = 26;
 export const QB_GUN_Y = 10;
-export const RB_DOT_Y = 8;
+export const RB_DOT_Y = QB_GUN_Y;
 export const LB_Y = 64;
 export const CB_Y = 79;
 export const DB_Y = 94;
@@ -531,7 +531,6 @@ export function getOffenseBuildLandmarks(formation?: FormationMeta): Landmark[] 
   const landmarks: Landmark[] = [
     { id: "o-qb-under", x: 50, y: QB_UNDER_Y, layer: "offense" },
     { id: "o-qb-gun", x: 50, y: QB_GUN_Y, layer: "offense" },
-    { id: "o-rb-dot", x: 50, y: RB_DOT_Y, layer: "offense" },
     { id: "o-rb-left", x: 42, y: QB_GUN_Y, layer: "offense" },
     { id: "o-rb-right", x: 58, y: QB_GUN_Y, layer: "offense" },
     { id: "o-y-left", x: leftAttached, y: LOS_Y, layer: "offense" },
