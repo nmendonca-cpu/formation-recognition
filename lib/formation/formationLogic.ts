@@ -129,11 +129,11 @@ export function getBunchWing(side: Side, wide = false) {
 }
 
 export function getBunchMiddle(side: Side, wide = false) {
-  return getAttached(side, wide) + (side === "right" ? 3 : -3);
+  return getAttached(side, wide) + (side === "right" ? 7 : -7);
 }
 
 export function getBunchOutside(side: Side, wide = false) {
-  return getAttached(side, wide) + (side === "right" ? 6 : -6);
+  return getAttached(side, wide) + (side === "right" ? 12 : -12);
 }
 
 export function getSlot(side: Side, wide = false) {
