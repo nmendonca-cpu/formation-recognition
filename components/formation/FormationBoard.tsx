@@ -513,8 +513,7 @@ export function FormationBoard(props: any) {
                   <TrainingField
                     offensePlayers={offenseBuildViewMode === "study" ? displayFormation.players : [...baseLine(false), ...offenseBuildPlayers]}
                     offenseLandmarks={offenseLandmarks}
-                    offenseGhostOffset={showOffenseCheck ? 1.6 : 0}
-                    dimOffenseOnAnswers={showOffenseCheck}
+                    offenseFeedbackMode={offenseBuildViewMode === "quiz" ? (showOffenseCheck ? "checked" : "building") : undefined}
                     editableOffense={offenseBuildViewMode === "quiz"}
                     flipOffense
                     flipHorizontalPerspective
@@ -540,7 +539,7 @@ export function FormationBoard(props: any) {
                         </div>
                         {showOffenseCheck ? (
                           <div className="space-y-2">
-                            <div>Wrong players are highlighted in red. Dashed circles show the correct spots.</div>
+                            <div>Green = correct. Red = wrong spot. Yellow = where they belong.</div>
                             {lastScoreSummary.offense_build ? (
                               <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
                                 <span className="font-semibold">Points earned:</span> {lastScoreSummary.offense_build.awarded}

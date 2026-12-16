@@ -413,6 +413,7 @@ function TrainingField({
   editableDefense = false,
   offenseGhostOffset = 0,
   dimOffenseOnAnswers = false,
+  offenseFeedbackMode,
   lockedOffenseIds = FIXED_OL_IDS as unknown as string[],
   onMoveOffense,
   onMoveDefense,
@@ -452,6 +453,7 @@ function TrainingField({
   editableDefense?: boolean;
   offenseGhostOffset?: number;
   dimOffenseOnAnswers?: boolean;
+  offenseFeedbackMode?: "building" | "checked";
   lockedOffenseIds?: string[];
   onMoveOffense?: (id: string, x: number, y: number) => void;
   onMoveDefense?: (id: string, x: number, y: number) => void;
@@ -531,6 +533,14 @@ function TrainingField({
     }
     setDrag(null);
   };
+
+  const showOffenseFeedback = offenseFeedbackMode === "checked";
+  const isFixedOffense = (id: string) => FIXED_OL_IDS.some((linemanId) => linemanId === id);
+  const visibleOffenseGhosts = offenseFeedbackMode
+    ? offenseGhosts.filter((p) => showOffenseFeedback && !isFixedOffense(p.id) && (
+      incorrectOffenseIds.includes(p.id) || !offensePlayers.some((player) => player.id === p.id)
+    ))
+    : offenseGhosts;
 
   const routeOverlayLayer = routeOverlays.length ? (
     <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
@@ -847,11 +857,18 @@ function TrainingField({
         );
       })}
 
-      {offenseGhosts.map((p) => (
-        <div key={`og-${p.id}`} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${clamp(maybeFlipX(p.x, flipHorizontalPerspective) + offenseGhostOffset, 2, 98)}%`, top: `${maybeFlipY(p.y, flipOffense)}%` }}>
-          <div className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-red-300 border-dashed bg-white/80 text-[10px] font-bold text-slate-900">{p.id}</div>
-        </div>
-      ))}
+      {visibleOffenseGhosts.map((p) => {
+        const x = maybeFlipX(p.x, flipHorizontalPerspective);
+        return (
+          <div
+            key={`og-${p.id}`}
+            className={`absolute -translate-x-1/2 -translate-y-1/2 ${showOffenseFeedback ? "pointer-events-none z-10" : ""}`}
+            style={{ left: `${showOffenseFeedback ? x : clamp(x + offenseGhostOffset, 2, 98)}%`, top: `${maybeFlipY(p.y, flipOffense)}%` }}
+          >
+            <div className={`flex items-center justify-center rounded-full border-2 text-[10px] font-bold text-slate-900 ${showOffenseFeedback ? "h-8 w-8 border-yellow-400 bg-yellow-100" : "h-10 w-10 border-red-300 border-dashed bg-white/80"}`}>{p.id}</div>
+          </div>
+        );
+      })}
       {defenseGhosts.map((p) => (
         <div
           key={`dg-${p.id}`}
@@ -868,28 +885,35 @@ function TrainingField({
           <div className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-sky-200 border-dashed bg-sky-200/10 text-[10px] font-bold text-black">{p.id}</div>
         </div>
       ))}
-      {offensePlayers.map((p) => (
-        <div
-          style={{ opacity: dimOffenseOnAnswers ? 0.35 : 1 }}
-          key={p.id}
-          className={editableOffense && !lockedOffenseIds.includes(p.id) ? "cursor-grab select-none touch-none active:cursor-grabbing" : "select-none"}
-          onPointerDown={(event) => {
-            if (!editableOffense) return;
-            if (lockedOffenseIds.includes(p.id)) return;
-            event.preventDefault();
-            event.stopPropagation();
-            event.currentTarget.setPointerCapture?.(event.pointerId);
-            setDrag({ id: p.id, type: "offense" });
-          }}
-        >
-          <Circle
-            player={{ ...p, x: maybeFlipX(p.x, flipHorizontalPerspective), y: maybeFlipY(p.y, flipOffense) }}
-            color={incorrectOffenseIds.includes(p.id) ? "bg-red-500" : undefined}
-            border={incorrectOffenseIds.includes(p.id) ? "border-red-300" : undefined}
-            className={editableOffense && !lockedOffenseIds.includes(p.id) ? "cursor-grab active:cursor-grabbing" : ""}
-          />
-        </div>
-      ))}
+      {offensePlayers.map((p) => {
+        const fixedLineman = isFixedOffense(p.id);
+        const checkedPlayer = showOffenseFeedback && !fixedLineman;
+        const incorrect = (!offenseFeedbackMode || checkedPlayer) && incorrectOffenseIds.includes(p.id);
+        const canDrag = editableOffense && !lockedOffenseIds.includes(p.id);
+        const opacity = offenseFeedbackMode ? (fixedLineman ? 0.4 : 1) : (dimOffenseOnAnswers ? 0.35 : 1);
+        const color = checkedPlayer ? (incorrect ? "bg-red-600" : "bg-green-700") : (incorrect ? "bg-red-500" : undefined);
+        return (
+          <div
+            style={{ opacity }}
+            key={p.id}
+            className={canDrag ? "cursor-grab select-none touch-none active:cursor-grabbing" : "select-none"}
+            onPointerDown={(event) => {
+              if (!canDrag) return;
+              event.preventDefault();
+              event.stopPropagation();
+              event.currentTarget.setPointerCapture?.(event.pointerId);
+              setDrag({ id: p.id, type: "offense" });
+            }}
+          >
+            <Circle
+              player={{ ...p, x: maybeFlipX(p.x, flipHorizontalPerspective), y: maybeFlipY(p.y, flipOffense) }}
+              color={color}
+              border={incorrect ? "border-red-300" : undefined}
+              className={`${canDrag ? "cursor-grab active:cursor-grabbing" : ""} ${checkedPlayer && incorrect ? "ring-2 ring-red-300" : ""}`}
+            />
+          </div>
+        );
+      })}
       {defensePlayers.map((p) => {
         const showingAnswers = defenseGhosts.length > 0;
         return (

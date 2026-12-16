@@ -9,6 +9,7 @@
 - Quiz answers must use the same selectable landmarks as users.
 - Wing answers (Dog, B Trips, Bunch, Bunch Closed) = off-ball wing landmark next to tackle, not attached TE.
 - B Trey: Z answer-key landmark at wing/flex spot.
+- Offensive build quiz: fixed OL stay at 40% opacity. After Check, correct skill players are green and wrong skill players are red with a red ring. Yellow ghosts mark the exact spots for wrong or unplaced skill players and appear above the OL.
 
 ## Bunch
 - Foothill default: point man = Y, on ball.
