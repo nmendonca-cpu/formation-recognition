@@ -332,8 +332,9 @@ const blitzRendererDeps: BlitzRendererDeps = {
   getRunFitArrowStroke,
 };
 
-function Circle({ player, color = "bg-orange-600", text = "text-white", border = "border-white/30", className = "" }: {
+function Circle({ player, sublabel, color = "bg-orange-600", text = "text-white", border = "border-white/30", className = "" }: {
   player: PlayerDot;
+  sublabel?: string;
   color?: string;
   text?: string;
   border?: string;
@@ -341,10 +342,15 @@ function Circle({ player, color = "bg-orange-600", text = "text-white", border =
 }) {
   return (
     <div
-      className={`absolute flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border text-[10px] font-bold shadow ${color} ${text} ${border} ${className}`}
+      className={`absolute flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border text-[10px] font-bold shadow ${color} ${text} ${border} ${sublabel ? "flex-col" : ""} ${className}`}
       style={{ left: `${player.x}%`, top: `${player.y}%` }}
     >
-      {player.id}
+      {sublabel ? (
+        <>
+          <span className="leading-none">{player.id}</span>
+          <span className="max-w-[5ch] truncate text-[8px] leading-none">{sublabel}</span>
+        </>
+      ) : player.id}
     </div>
   );
 }
@@ -401,6 +407,7 @@ function TrainingField({
   losReferenceY = LOS_Y,
   offenseLandmarks = [],
   defensePlayers = [],
+  defenseSublabels,
   defenseLandmarks = [],
   offenseGhosts = [],
   defenseGhosts = [],
@@ -442,6 +449,7 @@ function TrainingField({
   losReferenceY?: number;
   offenseLandmarks?: Landmark[];
   defensePlayers?: PlayerDot[];
+  defenseSublabels?: Record<string, string>;
   defenseLandmarks?: Landmark[];
   offenseGhosts?: PlayerDot[];
   defenseGhosts?: PlayerDot[];
@@ -939,6 +947,7 @@ function TrainingField({
           >
             <Circle
               player={p}
+              sublabel={defenseSublabels?.[p.id]}
               color={incorrectDefenseIds.includes(p.id) ? "bg-red-500" : "bg-sky-600"}
               text={showingAnswers ? "text-black" : "text-white"}
               border={incorrectDefenseIds.includes(p.id) ? "border-red-300" : "border-sky-200/40"}

@@ -4,6 +4,7 @@ import React from "react";
 import { Select, SelectContent, SelectDivider, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, Shuffle } from "lucide-react";
+import { nearestLandmark } from "@/lib/alignment/alignmentLogic";
 
 type FrontMode = "4-3" | "4-4";
 type AlignmentViewMode = "study" | "quiz";
@@ -38,6 +39,16 @@ export function AlignmentBoard(props: any) {
     formationSelectGroups,
     setIndex,
   } = props;
+
+  const defenseSublabels: Record<string, string> | undefined = alignmentViewMode === "study" ? {} : undefined;
+  if (defenseSublabels) {
+    for (const player of alignmentStudyPlayers) {
+      const landmark = nearestLandmark(player.x, player.y, alignmentLandmarks);
+      if ("label" in landmark && typeof landmark.label === "string" && Math.hypot(landmark.x - player.x, landmark.y - player.y) <= 0.5) {
+        defenseSublabels[player.id] = landmark.label;
+      }
+    }
+  }
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
@@ -83,6 +94,7 @@ export function AlignmentBoard(props: any) {
         <TrainingField
           offensePlayers={displayFormation.players}
           defensePlayers={alignmentViewMode === "study" ? alignmentStudyPlayers : alignmentPlayers}
+          defenseSublabels={defenseSublabels}
           defenseLandmarks={alignmentLandmarks}
           enhancedLandmarks={enhancedLandmarks}
           editableDefense={alignmentViewMode === "quiz"}
