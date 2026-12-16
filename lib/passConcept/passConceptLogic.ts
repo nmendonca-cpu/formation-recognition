@@ -41,7 +41,7 @@ export const PASS_CONCEPT_ROUTE_OPTIONS = [
   "Post",
   "Bender",
   "Wheel",
-  "Matt Curl",
+  "Curl",
   "Flat",
   "Slant",
   "Quick Out",
@@ -105,8 +105,8 @@ export const TWO_BY_TWO_CONCEPTS: TwoByTwoConcept[] = [
   { id: "dagger", name: "Dagger", outsideRoute: "Dig", insideRoute: "Seam" },
   { id: "falcon", name: "Falcon", outsideRoute: "Post", insideRoute: "Bender", detail: "Deep crosser for the inside route." },
   { id: "malone", name: "Malone", outsideRoute: "Post", insideRoute: "Wheel" },
-  { id: "matt", name: "Matt", outsideRoute: "Matt Curl", insideRoute: "Flat", detail: "Curl: 8-yard stem, 45-degree post stem to 12, then back to the ball at 10." },
-  { id: "matt-smoke", name: "Matt Smoke", outsideRoute: "Matt Curl", insideRoute: "Wheel" },
+  { id: "matt", name: "Matt", outsideRoute: "Curl", insideRoute: "Flat", detail: "Curl: 8-yard stem, 45-degree post stem to 12, then back to the ball at 10." },
+  { id: "matt-smoke", name: "Matt Smoke", outsideRoute: "Curl", insideRoute: "Wheel" },
   { id: "dusty", name: "Dusty", outsideRoute: "Slant", insideRoute: "Slant", detail: "Double slant: 4 yards vertical, then 45-degree cut inside." },
   { id: "duncan", name: "Duncan", outsideRoute: "Slant", insideRoute: "Quick Out", detail: "Quick out is a speed cut rolled out by 5 yards max." },
   { id: "harry", name: "Harry", outsideRoute: "Hitch", insideRoute: "Hitch" },
@@ -220,7 +220,7 @@ export const DEFAULT_ROUTE_TEMPLATES: Record<(typeof PASS_CONCEPT_ROUTE_OPTIONS)
     { lateral: 12.8, depth: 8.4 },
     { lateral: 13.8, depth: 20 },
   ],
-  "Matt Curl": [
+  Curl: [
     { lateral: 0.2, depth: 7.7 },
     { lateral: -4.2, depth: 12.9 },
     { lateral: -5.6, depth: 10.8 },
