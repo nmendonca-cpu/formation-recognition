@@ -124,16 +124,21 @@ export function getWing(side: Side, wide = false) {
   return getAttached(side, wide) + (side === "right" ? olSpacing * 0.25 : -olSpacing * 0.25);
 }
 
+function getBunchSpacing(side: Side, wide: boolean) {
+  const xs = getLineXs(wide);
+  return (xs[1] - xs[0]) * (side === "right" ? 1 : -1);
+}
+
 export function getBunchWing(side: Side, wide = false) {
-  return getWing(side, wide);
+  return getBunchMiddle(side, wide) - 0.75 * getBunchSpacing(side, wide);
 }
 
 export function getBunchMiddle(side: Side, wide = false) {
-  return getAttached(side, wide) + (side === "right" ? 7 : -7);
+  return getAttached(side, wide) + getBunchSpacing(side, wide);
 }
 
 export function getBunchOutside(side: Side, wide = false) {
-  return getAttached(side, wide) + (side === "right" ? 12 : -12);
+  return getBunchMiddle(side, wide) + 0.75 * getBunchSpacing(side, wide);
 }
 
 export function getSlot(side: Side, wide = false) {
@@ -294,13 +299,13 @@ export function buildFoothillFormation(call: string, wide = false): FormationMet
     }
     case "Bunch":
       if (isEmpty) {
-        add("H", getBunchWing(side, wide), WING_Y);
+        add("H", getBunchWing(side, wide), OFF_Y);
         add("Y", getBunchMiddle(side, wide), LOS_Y);
         add("Z", getBunchOutside(side, wide), OFF_Y);
         add("X", getWide(other), LOS_Y);
         add("RB", getSlot(other, wide), OFF_Y);
       } else {
-        add("H", getBunchWing(side, wide), WING_Y);
+        add("H", getBunchWing(side, wide), OFF_Y);
         add("Y", getBunchMiddle(side, wide), LOS_Y);
         add("Z", getBunchOutside(side, wide), OFF_Y);
         add("X", getWide(other), LOS_Y);
@@ -308,7 +313,7 @@ export function buildFoothillFormation(call: string, wide = false): FormationMet
       break;
     case "Bunch Closed":
       add("Y", getAttached(side, wide), LOS_Y);
-      add("H", getBunchWing(other, wide), WING_Y);
+      add("H", getBunchWing(other, wide), OFF_Y);
       add("X", getBunchMiddle(other, wide), LOS_Y);
       add("Z", getBunchOutside(other, wide), OFF_Y);
       break;
@@ -552,7 +557,7 @@ export function getOffenseBuildLandmarks(formation?: FormationMeta): Landmark[] 
   if (formation?.name.toLowerCase().includes("bunch")) {
     (["left", "right"] as const).forEach((side) => {
       landmarks.push(
-        { id: `o-bunch-${side}-h`, x: getBunchWing(side, false), y: WING_Y, layer: "offense" },
+        { id: `o-bunch-${side}-h`, x: getBunchWing(side, false), y: OFF_Y, layer: "offense" },
         { id: `o-bunch-${side}-y`, x: getBunchMiddle(side, false), y: LOS_Y, layer: "offense" },
         { id: `o-bunch-${side}-z`, x: getBunchOutside(side, false), y: OFF_Y, layer: "offense" },
         { id: `o-bunch-${side}-x-point`, x: getBunchMiddle(side, false), y: LOS_Y, layer: "offense" },
