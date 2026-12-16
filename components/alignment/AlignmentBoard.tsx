@@ -91,18 +91,24 @@ export function AlignmentBoard(props: any) {
             Toggle Landmark Visibility
           </Button>
         </div>
-        <TrainingField
-          offensePlayers={displayFormation.players}
-          defensePlayers={alignmentViewMode === "study" ? alignmentStudyPlayers : alignmentPlayers}
-          defenseSublabels={defenseSublabels}
-          defenseLandmarks={alignmentLandmarks}
-          enhancedLandmarks={enhancedLandmarks}
-          editableDefense={alignmentViewMode === "quiz"}
-          incorrectDefenseIds={alignmentViewMode === "quiz" && showAlignmentCheck ? alignmentCheck.incorrectIds : []}
-          defenseGhosts={alignmentViewMode === "quiz" && showAlignmentCheck ? alignmentCheck.ghosts : []}
-          overlayLabel={alignmentViewMode === "study" ? "Study the defensive alignments for this formation." : "Drag defenders to the defensive landmarks."}
-          onMoveDefense={alignmentViewMode === "quiz" ? moveDefender : undefined}
-        />
+        <div className="relative isolate">
+          <TrainingField
+            offensePlayers={displayFormation.players}
+            defensePlayers={alignmentViewMode === "study" ? alignmentStudyPlayers : alignmentPlayers}
+            defenseSublabels={defenseSublabels}
+            defenseLandmarks={alignmentLandmarks}
+            enhancedLandmarks={enhancedLandmarks}
+            editableDefense={alignmentViewMode === "quiz"}
+            incorrectDefenseIds={alignmentViewMode === "quiz" && showAlignmentCheck ? alignmentCheck.incorrectIds : []}
+            defenseGhosts={alignmentViewMode === "quiz" && showAlignmentCheck ? alignmentCheck.ghosts : []}
+            onMoveDefense={alignmentViewMode === "quiz" ? moveDefender : undefined}
+          />
+          <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex">
+            <div className="rounded-lg bg-black/25 px-3 py-1 text-xs font-semibold text-white">
+              {alignmentViewMode === "study" ? "Study the defensive alignments for this formation." : "Drag defenders to the defensive landmarks."}
+            </div>
+          </div>
+        </div>
       </div>
       <div className="space-y-4">
         {alignmentViewMode === "quiz" ? (
