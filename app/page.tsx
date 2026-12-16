@@ -409,6 +409,7 @@ function TrainingField({
   incorrectDefenseIds = [],
   overlayLabel,
   flipOffense = false,
+  offenseShiftY = 0,
   flipHorizontalPerspective = false,
   editableOffense = false,
   editableDefense = false,
@@ -449,6 +450,7 @@ function TrainingField({
   incorrectDefenseIds?: string[];
   overlayLabel?: string;
   flipOffense?: boolean;
+  offenseShiftY?: number;
   flipHorizontalPerspective?: boolean;
   editableOffense?: boolean;
   editableDefense?: boolean;
@@ -471,10 +473,10 @@ function TrainingField({
 }) {
   const [drag, setDrag] = useState<{ id: string; type: "offense" | "defense" | "defense_ghost" | "route_overlay" | "route_point"; pointIndex?: number; lastX?: number; lastY?: number } | null>(null);
   const maybeFlipX = (x: number, enabled: boolean) => (enabled ? 100 - x : x);
-  const maybeFlipY = (y: number, enabled: boolean) => (enabled ? 100 - y : y);
+  const maybeFlipY = (y: number, enabled: boolean) => (enabled ? 100 - y - offenseShiftY : y);
   const fieldWide = editableDefense || wideFieldMarks;
   const hashXs = fieldHashXs ?? [getHash("left", fieldWide), getHash("right", fieldWide)];
-  const losY = flipOffense ? 100 - losReferenceY : losReferenceY;
+  const losY = maybeFlipY(losReferenceY, flipOffense);
   const hashMarkRows = [13, 28, 43, 61, 76, 91];
   const sidelineInset = 1.5;
   const numberInset = 12;
@@ -492,7 +494,7 @@ function TrainingField({
     const { x: rawX, rawY } = getRawPoint(e.clientX, e.clientY, rect);
     const shouldFlip = drag?.type === "offense" || drag?.type === "route_overlay" || drag?.type === "route_point";
     const x = shouldFlip && flipHorizontalPerspective ? 100 - rawX : rawX;
-    const y = shouldFlip && flipOffense ? 100 - rawY : rawY;
+    const y = maybeFlipY(rawY, shouldFlip && flipOffense);
     return { x, y };
   };
 
