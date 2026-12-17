@@ -27,7 +27,8 @@ Other: `app/page.tsx` = shell, mode switching, auth/admin gates, shared scoring.
 ## Global rules
 - Admin tools visible only to admin accounts (list in env/config, not here).
 - Mode-specific rules never leak into other modes unless the prompt says so.
-- Player circles never overlap; paths start/stop at circle circumference.
+- Player circles never overlap (tangent max). Run scripts/check-overlaps.mjs after layout changes.
+- Paths start and stop at circle circumference.
 
 ## Git
 - Work on a `codex/<task>` branch (reuse it for follow-ups). Never commit to `main`.

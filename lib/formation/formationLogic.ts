@@ -110,7 +110,7 @@ export function getWide(side: Side) {
 
 export function getAttached(side: Side, wide = false) {
   const xs = getLineXs(wide);
-  const attachSpacing = wide ? xs[1] - xs[0] : 4;
+  const attachSpacing = xs[1] - xs[0];
   return side === "right" ? xs[4] + attachSpacing : xs[0] - attachSpacing;
 }
 
