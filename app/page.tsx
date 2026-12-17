@@ -110,6 +110,7 @@ import {
   PERSONNEL_OPTIONS,
   PLAYBOOK_OPTIONS,
   WING_Y,
+  baseLine,
   buildFoothillFormation,
   buildProFormation,
   buildWingTFormation,
@@ -331,8 +332,16 @@ const blitzRendererDeps: BlitzRendererDeps = {
   getRunFitArrowStroke,
 };
 
-function Circle({ player, color = "bg-orange-600", text = "text-white", border = "border-white/30", className = "" }: {
+function randomOpenLandmark(landmarks: Landmark[], placed: PlayerDot[], minDist = 2, randomRoll = Math.random()): Landmark | null {
+  const openLandmarks = landmarks.filter((landmark) =>
+    placed.every((player) => Math.hypot(landmark.x - player.x, landmark.y - player.y) > minDist),
+  );
+  return openLandmarks[Math.floor(randomRoll * openLandmarks.length)] ?? null;
+}
+
+function Circle({ player, sublabel, color = "bg-orange-600", text = "text-white", border = "border-white/30", className = "" }: {
   player: PlayerDot;
+  sublabel?: string;
   color?: string;
   text?: string;
   border?: string;
@@ -340,10 +349,15 @@ function Circle({ player, color = "bg-orange-600", text = "text-white", border =
 }) {
   return (
     <div
-      className={`absolute flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border text-[10px] font-bold shadow ${color} ${text} ${border} ${className}`}
+      className={`absolute flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border text-[10px] font-bold shadow ${color} ${text} ${border} ${sublabel ? "flex-col" : ""} ${className}`}
       style={{ left: `${player.x}%`, top: `${player.y}%` }}
     >
-      {player.id}
+      {sublabel ? (
+        <>
+          <span className="leading-none">{player.id}</span>
+          <span className="max-w-[5ch] truncate text-[8px] leading-none">{sublabel}</span>
+        </>
+      ) : player.id}
     </div>
   );
 }
@@ -400,6 +414,7 @@ function TrainingField({
   losReferenceY = LOS_Y,
   offenseLandmarks = [],
   defensePlayers = [],
+  defenseSublabels,
   defenseLandmarks = [],
   offenseGhosts = [],
   defenseGhosts = [],
@@ -408,11 +423,13 @@ function TrainingField({
   incorrectDefenseIds = [],
   overlayLabel,
   flipOffense = false,
+  offenseShiftY = 0,
   flipHorizontalPerspective = false,
   editableOffense = false,
   editableDefense = false,
   offenseGhostOffset = 0,
   dimOffenseOnAnswers = false,
+  offenseFeedbackMode,
   lockedOffenseIds = FIXED_OL_IDS as unknown as string[],
   onMoveOffense,
   onMoveDefense,
@@ -439,6 +456,7 @@ function TrainingField({
   losReferenceY?: number;
   offenseLandmarks?: Landmark[];
   defensePlayers?: PlayerDot[];
+  defenseSublabels?: Record<string, string>;
   defenseLandmarks?: Landmark[];
   offenseGhosts?: PlayerDot[];
   defenseGhosts?: PlayerDot[];
@@ -447,11 +465,13 @@ function TrainingField({
   incorrectDefenseIds?: string[];
   overlayLabel?: string;
   flipOffense?: boolean;
+  offenseShiftY?: number;
   flipHorizontalPerspective?: boolean;
   editableOffense?: boolean;
   editableDefense?: boolean;
   offenseGhostOffset?: number;
   dimOffenseOnAnswers?: boolean;
+  offenseFeedbackMode?: "building" | "checked";
   lockedOffenseIds?: string[];
   onMoveOffense?: (id: string, x: number, y: number) => void;
   onMoveDefense?: (id: string, x: number, y: number) => void;
@@ -468,10 +488,10 @@ function TrainingField({
 }) {
   const [drag, setDrag] = useState<{ id: string; type: "offense" | "defense" | "defense_ghost" | "route_overlay" | "route_point"; pointIndex?: number; lastX?: number; lastY?: number } | null>(null);
   const maybeFlipX = (x: number, enabled: boolean) => (enabled ? 100 - x : x);
-  const maybeFlipY = (y: number, enabled: boolean) => (enabled ? 100 - y : y);
+  const maybeFlipY = (y: number, enabled: boolean) => (enabled ? 100 - y - offenseShiftY : y);
   const fieldWide = editableDefense || wideFieldMarks;
   const hashXs = fieldHashXs ?? [getHash("left", fieldWide), getHash("right", fieldWide)];
-  const losY = flipOffense ? 100 - losReferenceY : losReferenceY;
+  const losY = maybeFlipY(losReferenceY, flipOffense);
   const hashMarkRows = [13, 28, 43, 61, 76, 91];
   const sidelineInset = 1.5;
   const numberInset = 12;
@@ -489,7 +509,7 @@ function TrainingField({
     const { x: rawX, rawY } = getRawPoint(e.clientX, e.clientY, rect);
     const shouldFlip = drag?.type === "offense" || drag?.type === "route_overlay" || drag?.type === "route_point";
     const x = shouldFlip && flipHorizontalPerspective ? 100 - rawX : rawX;
-    const y = shouldFlip && flipOffense ? 100 - rawY : rawY;
+    const y = maybeFlipY(rawY, shouldFlip && flipOffense);
     return { x, y };
   };
 
@@ -531,6 +551,14 @@ function TrainingField({
     }
     setDrag(null);
   };
+
+  const showOffenseFeedback = offenseFeedbackMode === "checked";
+  const isFixedOffense = (id: string) => FIXED_OL_IDS.some((linemanId) => linemanId === id);
+  const visibleOffenseGhosts = offenseFeedbackMode
+    ? offenseGhosts.filter((p) => showOffenseFeedback && !isFixedOffense(p.id) && (
+      incorrectOffenseIds.includes(p.id) || !offensePlayers.some((player) => player.id === p.id)
+    ))
+    : offenseGhosts;
 
   const routeOverlayLayer = routeOverlays.length ? (
     <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
@@ -847,11 +875,18 @@ function TrainingField({
         );
       })}
 
-      {offenseGhosts.map((p) => (
-        <div key={`og-${p.id}`} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${clamp(maybeFlipX(p.x, flipHorizontalPerspective) + offenseGhostOffset, 2, 98)}%`, top: `${maybeFlipY(p.y, flipOffense)}%` }}>
-          <div className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-red-300 border-dashed bg-white/80 text-[10px] font-bold text-slate-900">{p.id}</div>
-        </div>
-      ))}
+      {visibleOffenseGhosts.map((p) => {
+        const x = maybeFlipX(p.x, flipHorizontalPerspective);
+        return (
+          <div
+            key={`og-${p.id}`}
+            className={`absolute -translate-x-1/2 -translate-y-1/2 ${showOffenseFeedback ? "pointer-events-none z-10" : ""}`}
+            style={{ left: `${showOffenseFeedback ? x : clamp(x + offenseGhostOffset, 2, 98)}%`, top: `${maybeFlipY(p.y, flipOffense)}%` }}
+          >
+            <div className={`flex h-10 w-10 items-center justify-center rounded-full border-2 text-[10px] font-bold text-slate-900 ${showOffenseFeedback ? "border-yellow-400 bg-yellow-100" : "border-red-300 border-dashed bg-white/80"}`}>{p.id}</div>
+          </div>
+        );
+      })}
       {defenseGhosts.map((p) => (
         <div
           key={`dg-${p.id}`}
@@ -868,28 +903,35 @@ function TrainingField({
           <div className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-sky-200 border-dashed bg-sky-200/10 text-[10px] font-bold text-black">{p.id}</div>
         </div>
       ))}
-      {offensePlayers.map((p) => (
-        <div
-          style={{ opacity: dimOffenseOnAnswers ? 0.35 : 1 }}
-          key={p.id}
-          className={editableOffense && !lockedOffenseIds.includes(p.id) ? "cursor-grab select-none touch-none active:cursor-grabbing" : "select-none"}
-          onPointerDown={(event) => {
-            if (!editableOffense) return;
-            if (lockedOffenseIds.includes(p.id)) return;
-            event.preventDefault();
-            event.stopPropagation();
-            event.currentTarget.setPointerCapture?.(event.pointerId);
-            setDrag({ id: p.id, type: "offense" });
-          }}
-        >
-          <Circle
-            player={{ ...p, x: maybeFlipX(p.x, flipHorizontalPerspective), y: maybeFlipY(p.y, flipOffense) }}
-            color={incorrectOffenseIds.includes(p.id) ? "bg-red-500" : undefined}
-            border={incorrectOffenseIds.includes(p.id) ? "border-red-300" : undefined}
-            className={editableOffense && !lockedOffenseIds.includes(p.id) ? "cursor-grab active:cursor-grabbing" : ""}
-          />
-        </div>
-      ))}
+      {offensePlayers.map((p) => {
+        const fixedLineman = isFixedOffense(p.id);
+        const checkedPlayer = showOffenseFeedback && !fixedLineman;
+        const incorrect = (!offenseFeedbackMode || checkedPlayer) && incorrectOffenseIds.includes(p.id);
+        const canDrag = editableOffense && !lockedOffenseIds.includes(p.id);
+        const opacity = offenseFeedbackMode ? (fixedLineman ? 0.4 : 1) : (dimOffenseOnAnswers ? 0.35 : 1);
+        const color = checkedPlayer ? (incorrect ? "bg-red-600" : "bg-green-700") : (incorrect ? "bg-red-500" : undefined);
+        return (
+          <div
+            style={{ opacity }}
+            key={p.id}
+            className={canDrag ? "cursor-grab select-none touch-none active:cursor-grabbing" : "select-none"}
+            onPointerDown={(event) => {
+              if (!canDrag) return;
+              event.preventDefault();
+              event.stopPropagation();
+              event.currentTarget.setPointerCapture?.(event.pointerId);
+              setDrag({ id: p.id, type: "offense" });
+            }}
+          >
+            <Circle
+              player={{ ...p, x: maybeFlipX(p.x, flipHorizontalPerspective), y: maybeFlipY(p.y, flipOffense) }}
+              color={color}
+              border={incorrect ? "border-red-300" : undefined}
+              className={`${canDrag ? "cursor-grab active:cursor-grabbing" : ""} ${checkedPlayer && incorrect ? "ring-2 ring-red-300" : ""}`}
+            />
+          </div>
+        );
+      })}
       {defensePlayers.map((p) => {
         const showingAnswers = defenseGhosts.length > 0;
         return (
@@ -912,6 +954,7 @@ function TrainingField({
           >
             <Circle
               player={p}
+              sublabel={defenseSublabels?.[p.id]}
               color={incorrectDefenseIds.includes(p.id) ? "bg-red-500" : "bg-sky-600"}
               text={showingAnswers ? "text-black" : "text-white"}
               border={incorrectDefenseIds.includes(p.id) ? "border-red-300" : "border-sky-200/40"}
@@ -2947,8 +2990,14 @@ const existingStats =
   };
 
   const addDefender = (id: string) => {
-    if (alignmentPlayers.some((p) => p.id === id)) return;
-    setAlignmentPlacements((prev) => ({ ...prev, [formationKey]: [...alignmentPlayers, { id, x: 50, y: 80 }] }));
+    const randomRoll = Math.random();
+    setAlignmentPlacements((prev) => {
+      const placedPlayers = prev[formationKey] ?? [];
+      if (placedPlayers.some((player) => player.id === id)) return prev;
+
+      const point = randomOpenLandmark(alignmentLandmarks, placedPlayers, 2, randomRoll) ?? { x: 50, y: 80 };
+      return { ...prev, [formationKey]: [...placedPlayers, { id, x: point.x, y: point.y }] };
+    });
   };
 
   const moveDefender = (id: string, x: number, y: number) => {
@@ -2959,9 +3008,16 @@ const existingStats =
   };
 
   const addOffense = (id: string) => {
-    if (offenseBuildPlayers.some((p) => p.id === id)) return;
-    const defaultPoint = nearestLandmark(50, 80, offenseLandmarks);
-    setOffensePlacements((prev) => ({ ...prev, [formationKey]: [...offenseBuildPlayers, { id, x: defaultPoint.x, y: defaultPoint.y }] }));
+    const randomRoll = Math.random();
+    setOffensePlacements((prev) => {
+      const placedPlayers = prev[formationKey] ?? [];
+      if (placedPlayers.some((player) => player.id === id)) return prev;
+
+      const occupied = [...baseLine(false), ...placedPlayers];
+      const point = randomOpenLandmark(offenseLandmarks, occupied, 2, randomRoll)
+        ?? nearestLandmark(50, 80, offenseLandmarks);
+      return { ...prev, [formationKey]: [...placedPlayers, { id, x: point.x, y: point.y }] };
+    });
   };
 
   const moveOffense = (id: string, x: number, y: number) => {

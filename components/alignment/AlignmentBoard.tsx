@@ -4,6 +4,7 @@ import React from "react";
 import { Select, SelectContent, SelectDivider, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, Shuffle } from "lucide-react";
+import { nearestLandmark } from "@/lib/alignment/alignmentLogic";
 
 type FrontMode = "4-3" | "4-4";
 type AlignmentViewMode = "study" | "quiz";
@@ -38,6 +39,16 @@ export function AlignmentBoard(props: any) {
     formationSelectGroups,
     setIndex,
   } = props;
+
+  const defenseSublabels: Record<string, string> | undefined = alignmentViewMode === "study" ? {} : undefined;
+  if (defenseSublabels) {
+    for (const player of alignmentStudyPlayers) {
+      const landmark = nearestLandmark(player.x, player.y, alignmentLandmarks);
+      if ("label" in landmark && typeof landmark.label === "string" && Math.hypot(landmark.x - player.x, landmark.y - player.y) <= 0.5) {
+        defenseSublabels[player.id] = landmark.label;
+      }
+    }
+  }
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
@@ -80,17 +91,24 @@ export function AlignmentBoard(props: any) {
             Toggle Landmark Visibility
           </Button>
         </div>
-        <TrainingField
-          offensePlayers={displayFormation.players}
-          defensePlayers={alignmentViewMode === "study" ? alignmentStudyPlayers : alignmentPlayers}
-          defenseLandmarks={alignmentLandmarks}
-          enhancedLandmarks={enhancedLandmarks}
-          editableDefense={alignmentViewMode === "quiz"}
-          incorrectDefenseIds={alignmentViewMode === "quiz" && showAlignmentCheck ? alignmentCheck.incorrectIds : []}
-          defenseGhosts={alignmentViewMode === "quiz" && showAlignmentCheck ? alignmentCheck.ghosts : []}
-          overlayLabel={alignmentViewMode === "study" ? "Study the defensive alignments for this formation." : "Drag defenders to the defensive landmarks."}
-          onMoveDefense={alignmentViewMode === "quiz" ? moveDefender : undefined}
-        />
+        <div className="relative isolate">
+          <TrainingField
+            offensePlayers={displayFormation.players}
+            defensePlayers={alignmentViewMode === "study" ? alignmentStudyPlayers : alignmentPlayers}
+            defenseSublabels={defenseSublabels}
+            defenseLandmarks={alignmentLandmarks}
+            enhancedLandmarks={enhancedLandmarks}
+            editableDefense={alignmentViewMode === "quiz"}
+            incorrectDefenseIds={alignmentViewMode === "quiz" && showAlignmentCheck ? alignmentCheck.incorrectIds : []}
+            defenseGhosts={alignmentViewMode === "quiz" && showAlignmentCheck ? alignmentCheck.ghosts : []}
+            onMoveDefense={alignmentViewMode === "quiz" ? moveDefender : undefined}
+          />
+          <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex">
+            <div className="rounded-lg bg-black/25 px-3 py-1 text-xs font-semibold text-white">
+              {alignmentViewMode === "study" ? "Study the defensive alignments for this formation." : "Drag defenders to the defensive landmarks."}
+            </div>
+          </div>
+        </div>
       </div>
       <div className="space-y-4">
         {alignmentViewMode === "quiz" ? (
