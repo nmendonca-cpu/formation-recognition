@@ -1116,7 +1116,7 @@ export function BlitzBoard({
               </Select>
             </div>
             <div className="rounded-xl border bg-slate-50 p-3">
-              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Saved Blitz Boards</div>
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Blitz family</div>
               <div className="grid gap-2">
                 <Select value={savedFamilyPick} onValueChange={(value: BlitzCallFamilyId) => {
                   setSavedFamilyPick(value);
