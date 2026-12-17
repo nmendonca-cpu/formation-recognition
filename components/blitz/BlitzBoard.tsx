@@ -1101,7 +1101,7 @@ export function BlitzBoard({
               </Select>
             </div>
             <div className="rounded-xl border bg-slate-50 p-3">
-              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Board Spot</div>
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Hash or MOF</div>
               <Select value={selectedBlitzBoardSpot} onValueChange={(value: BlitzBoardSpot) => loadBlitzStructuredSelection({ boardSpot: value })}>
                 <SelectTrigger>
                   <SelectValue />
@@ -1124,7 +1124,7 @@ export function BlitzBoard({
                   setSavedFormationPick("");
                 }}>
                   <SelectTrigger>
-                    <SelectValue placeholder="Choose family" />
+                    <SelectValue placeholder="Choose blitz family" />
                   </SelectTrigger>
                   <SelectContent className="max-h-80 overflow-y-auto">
                     {visibleBlitzCallFamilyOptions.map((option) => (
