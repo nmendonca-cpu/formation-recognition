@@ -1070,6 +1070,9 @@ export function BlitzBoard({
           </>
         ) : (
           <>
+            <Button variant="outline" className="w-full rounded-xl" onClick={randomizePublicBlitzRep}>
+              Random Rep
+            </Button>
             <div className="rounded-xl border bg-slate-50 p-3">
               <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Defense</div>
               <Select value={selectedBlitzFrontMode} onValueChange={(value: FrontMode) => loadBlitzFrontMode(value)}>
