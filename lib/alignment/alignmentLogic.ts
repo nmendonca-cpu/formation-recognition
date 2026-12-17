@@ -8,12 +8,15 @@ import {
   LB_Y,
   LOS_Y,
   OFF_Y,
+  WING_OUTSIDE_LB_OFFSET,
   WING_Y,
   countsAsNonBackfieldEligible,
   dedupeLandmarks,
   getAttached,
   getFormationLineXs,
+  getLineXs,
   getMidpoint,
+  getWing,
   isEligibleSkillPlayer,
   isSplitOutWideEligible,
   isTrueWideReceiver,
@@ -33,6 +36,8 @@ export function getAlignmentLandmarks(formation: FormationMeta): Landmark[] {
   const points: Landmark[] = [];
   const push = (id: string, x: number, y: number, label: string, layer: LandmarkLayer) => points.push({ id, x, y, label, layer });
   const xs = getFormationLineXs(formation);
+  const tightLine = getLineXs(false);
+  const wide = xs[1] - xs[0] > tightLine[1] - tightLine[0];
 
   push("dl-left-5", xs[0] - 2.2, DL_Y, "5T", "dl");
   push("dl-left-4", xs[0], DL_Y, "4", "dl");
@@ -54,6 +59,7 @@ export function getAlignmentLandmarks(formation: FormationMeta): Landmark[] {
     const tackleX = side === "left" ? xs[0] : xs[4];
     const attachedX = side === "left" ? xs[0] - 4 : xs[4] + 4;
     const wingX = side === "left" ? attachedX - (xs[1] - xs[0]) * 0.25 : attachedX + (xs[1] - xs[0]) * 0.25;
+    const generatedWingX = getWing(side, wide);
     const sideSkill = skill.filter((p) => (side === "left" ? p.x < 50 : p.x > 50));
 
     const inline = sideSkill
@@ -62,7 +68,10 @@ export function getAlignmentLandmarks(formation: FormationMeta): Landmark[] {
     if (inline) return { player: inline, type: "inline" as const };
 
     const wing = sideSkill
-      .filter((p) => Math.abs(p.y - WING_Y) < 1.0 && Math.abs(p.x - wingX) <= 3.5 && Math.abs(p.x - tackleX) <= 8)
+      .filter((p) => isWingLikePlayer(p) && (
+        Math.abs(p.x - generatedWingX) < 0.75 ||
+        (Math.abs(p.x - wingX) <= 3.5 && Math.abs(p.x - tackleX) <= 8)
+      ))
       .sort((a, b) => Math.abs(a.x - wingX) - Math.abs(b.x - wingX))[0];
     if (wing) return { player: wing, type: "wing" as const };
 
@@ -158,7 +167,7 @@ export function getAlignmentLandmarks(formation: FormationMeta): Landmark[] {
 
   const addLbTeRule = (te: PlayerDot | null, wing: PlayerDot | null, side: Side) => {
     const tackleX = side === "left" ? xs[0] : xs[4];
-    const outsideTightStep = 3.4;
+    const outsideTightStep = WING_OUTSIDE_LB_OFFSET;
 
     if (isBunchFamilyOnSide(formation, side)) {
       const bunch = getBunchNumberedReceivers(formation, side);
@@ -470,12 +479,19 @@ export function getInlineSurface(formation: FormationMeta, side: Side) {
 export function getWingSurface(formation: FormationMeta, side: Side) {
   const xs = getFormationLineXs(formation);
   const tackleX = side === "left" ? xs[0] : xs[4];
+  const olGap = xs[1] - xs[0];
+  const tightLine = getLineXs(false);
+  const wide = olGap > tightLine[1] - tightLine[0];
+  const wingRange = Math.max(10, Math.abs(getWing(side, wide) - tackleX));
   const players = findEligibleOnSide(formation, side)
-    .filter((p) => Math.abs(p.y - WING_Y) < 0.75 && Math.abs(p.x - tackleX) <= 10)
+    .filter((p) => isWingLikePlayer(p) && (
+      Math.abs(p.x - tackleX) <= wingRange ||
+      (p.id === "U" && Math.abs(p.x - getAttached(side, wide, 2)) < 0.75)
+    ))
     .sort((a, b) => Math.abs(a.x - tackleX) - Math.abs(b.x - tackleX));
   if (!players.length && formation.name.includes("B Trips")) {
     const attachedWing = findEligibleOnSide(formation, side)
-      .filter((p) => p.id === "H" && Math.abs(p.y - WING_Y) < 1.25 && Math.abs(p.x - tackleX) <= 10)
+      .filter((p) => p.id === "H" && isWingLikePlayer(p) && Math.abs(p.x - tackleX) <= 10)
       .sort((a, b) => Math.abs(a.x - tackleX) - Math.abs(b.x - tackleX));
     return attachedWing[0] || null;
   }
@@ -934,7 +950,18 @@ export function getAlignmentAnswerKey(formation: FormationMeta, landmarks: Landm
 
     return findLandmarkByLabel(landmarks, "lb", willOnRunSide ? "10T" : "30T", willSide);
   })();
-  if (willLandmark) answer.W = { x: willLandmark.x, y: willLandmark.y };
+  if (willLandmark) {
+    const tightLine = getLineXs(false);
+    const minHorizontalGap = tightLine[1] - tightLine[0];
+    const mike = answer.M;
+    const overlapsMike = mike && mike.y === willLandmark.y && Math.abs(mike.x - willLandmark.x) < minHorizontalGap;
+    // In the closed bunch fit, keep Mike's 50T and bump Will from 30T to 20T on the same side.
+    const willSideAtLandmark = willLandmark.x < answerLineXs[2] ? "left" : "right";
+    const spot = overlapsMike && willLandmark.label === "30T"
+      ? findLandmarkByLabel(landmarks, "lb", "20T", willSideAtLandmark) || willLandmark
+      : willLandmark;
+    answer.W = { x: spot.x, y: spot.y };
+  }
 
   const applyOverhangRule = (side: Side, targetId: "Ni" | "BS") => {
     const sideBunch = isBunchFamilyOnSide(formation, side) ? getBunchNumberedReceivers(formation, side) : null;
