@@ -158,6 +158,9 @@ export function BlitzBoard({
   const [selectedBlitzCallId, setSelectedBlitzCallId] = useState<BlitzCallId>("newton");
   const [selectedBlitzCallFamilyId, setSelectedBlitzCallFamilyId] = useState<BlitzCallFamilyId>("newton");
   const [selectedBlitzCallType, setSelectedBlitzCallType] = useState<BlitzCallType>("last_name");
+  const [savedFamilyPick, setSavedFamilyPick] = useState<BlitzCallFamilyId | "">("");
+  const [savedCallPick, setSavedCallPick] = useState<BlitzCallType | "">("");
+  const [savedFormationPick, setSavedFormationPick] = useState<BlitzBaseBoardId | "">("");
   const [blitzTitle, setBlitzTitle] = useState("Newton vs Double");
   const [blitzEditorTool, setBlitzEditorTool] = useState<RunFitEditorTool>("arrow");
   const [blitzLineColor, setBlitzLineColor] = useState<RunFitArrowColor>("red");
@@ -218,14 +221,20 @@ export function BlitzBoard({
   const visibleBlitzCallFamilyOptions = useMemo(() => (
     BLITZ_CALL_FAMILY_OPTIONS.filter((option) => isAdmin || isPublicBlitzFamily(option.value))
   ), [isAdmin]);
-  const selectedStructuredBlitzBoard = useMemo(() => (
-    blitzSavedBoards.find((board) => (
+  const savedCallId = savedFamilyPick && savedCallPick ? getBlitzCallId(savedFamilyPick, savedCallPick) : null;
+  const matchingSavedBoards = useMemo(() => (
+    blitzSavedBoards.filter((board) => (
       board.frontMode === selectedBlitzFrontMode
-      && board.callId === selectedBlitzCallId
-      && board.baseBoardId === selectedBlitzBaseBoardId
+      && board.callId === savedCallId
       && (board.boardSpot ?? "mof") === selectedBlitzBoardSpot
     ))
-  ), [blitzSavedBoards, selectedBlitzBaseBoardId, selectedBlitzBoardSpot, selectedBlitzCallId, selectedBlitzFrontMode]);
+  ), [blitzSavedBoards, savedCallId, selectedBlitzBoardSpot, selectedBlitzFrontMode]);
+  const savedFormationOptions = BLITZ_BASE_BOARD_OPTIONS.filter((option) => (
+    isAdmin || matchingSavedBoards.some((board) => board.baseBoardId === option.value)
+  ));
+  const showSavedBoardStatus = Boolean(savedCallId && savedFormationPick)
+    && savedCallId === selectedBlitzCallId && savedFormationPick === selectedBlitzBaseBoardId;
+  const selectedStructuredBlitzBoard = matchingSavedBoards.find((board) => board.baseBoardId === savedFormationPick);
 
   useEffect(() => {
     try {
@@ -1109,9 +1118,13 @@ export function BlitzBoard({
             <div className="rounded-xl border bg-slate-50 p-3">
               <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Saved Blitz Boards</div>
               <div className="grid gap-2">
-                <Select value={selectedBlitzCallFamilyId} onValueChange={(value: BlitzCallFamilyId) => loadBlitzStructuredSelection({ familyId: value })}>
+                <Select value={savedFamilyPick} onValueChange={(value: BlitzCallFamilyId) => {
+                  setSavedFamilyPick(value);
+                  setSavedCallPick("");
+                  setSavedFormationPick("");
+                }}>
                   <SelectTrigger>
-                    <SelectValue />
+                    <SelectValue placeholder="Choose family" />
                   </SelectTrigger>
                   <SelectContent className="max-h-80 overflow-y-auto">
                     {visibleBlitzCallFamilyOptions.map((option) => (
@@ -1121,41 +1134,61 @@ export function BlitzBoard({
                     ))}
                   </SelectContent>
                 </Select>
-                <Select value={selectedBlitzCallType} onValueChange={(value: BlitzCallType) => loadBlitzStructuredSelection({ callType: value })}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(Object.entries(BLITZ_CALL_MATRIX[selectedBlitzCallFamilyId]) as [BlitzCallType, BlitzCallId][]).map(([callType, callId]) => (
-                      <SelectItem key={callType} value={callType}>
-                        {getBlitzCallLabel(callId)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select value={selectedBlitzBaseBoardId} onValueChange={(value: BlitzBaseBoardId) => loadBlitzStructuredSelection({ baseBoardId: value })}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-80 overflow-y-auto">
-                    {(["2x2", "3x1"] as const).map((structure) => (
-                      <SelectGroup key={structure}>
-                        <SelectLabel>{structure}</SelectLabel>
-                        {BLITZ_BASE_BOARD_OPTIONS
+                {savedFamilyPick ? (
+                  <Select value={savedCallPick} onValueChange={(value: BlitzCallType) => {
+                    setSavedCallPick(value);
+                    setSavedFormationPick("");
+                  }}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Choose call" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(Object.entries(BLITZ_CALL_MATRIX[savedFamilyPick]) as [BlitzCallType, BlitzCallId][]).map(([callType, callId]) => (
+                        <SelectItem key={callType} value={callType}>
+                          {getBlitzCallLabel(callId)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : null}
+                {savedFamilyPick && savedCallPick ? (
+                  <Select
+                    value={savedFormationOptions.some((option) => option.value === savedFormationPick) ? savedFormationPick : ""}
+                    onValueChange={(value: BlitzBaseBoardId) => {
+                      setSavedFormationPick(value);
+                      loadBlitzStructuredSelection({ familyId: savedFamilyPick, callType: savedCallPick, baseBoardId: value });
+                    }}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Choose formation" />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-80 overflow-y-auto">
+                      {savedFormationOptions.length === 0 ? (
+                        <div className="px-2 py-1.5 text-sm text-slate-600">No saved formations for this front and board spot.</div>
+                      ) : null}
+                      {(["2x2", "3x1"] as const).map((structure) => {
+                        const options = savedFormationOptions
                           .filter((option) => BLITZ_BOARD_STRUCTURE[option.value] === structure)
-                          .sort((a, b) => a.label.localeCompare(b.label))
-                          .map((option) => (
-                            <SelectItem key={option.value} value={option.value}>
-                              {option.label}
-                            </SelectItem>
-                          ))}
-                      </SelectGroup>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <div className="rounded-lg border bg-white p-2 text-xs leading-5 text-slate-600">
-                  {selectedStructuredBlitzBoard ? `Loaded: ${selectedStructuredBlitzBoard.title}` : "No saved board yet for this family / type / formation."}
-                </div>
+                          .sort((a, b) => a.label.localeCompare(b.label));
+                        return options.length ? (
+                          <SelectGroup key={structure}>
+                            <SelectLabel>{structure}</SelectLabel>
+                            {options.map((option) => (
+                              <SelectItem key={option.value} value={option.value}>
+                                {option.label}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        ) : null;
+                      })}
+                    </SelectContent>
+                  </Select>
+                ) : null}
+                {showSavedBoardStatus ? (
+                  <div className="rounded-lg border bg-white p-2 text-xs leading-5 text-slate-600">
+                    {selectedStructuredBlitzBoard ? `Loaded: ${selectedStructuredBlitzBoard.title}` : "No saved board yet for this family / type / formation."}
+                  </div>
+                ) : null}
               </div>
             </div>
             {isAdmin ? (
