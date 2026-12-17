@@ -16,22 +16,33 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
 
-  const enterDemoAccount = () => {
-    window.localStorage.setItem(DEMO_SESSION_STORAGE_KEY, "true");
-    router.push("/");
+  const enterDemoAccount = async () => {
+    setLoading(true);
+    setMessage("");
+    try {
+      const { error } = await supabase.auth.signOut({ scope: "local" });
+      if (error) {
+        setMessage(error.message);
+        return;
+      }
+      window.localStorage.setItem(DEMO_SESSION_STORAGE_KEY, "true");
+      router.push("/");
+    } catch {
+      setMessage("Could not enter the guest account. Please try again.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleLogin = async () => {
-    setLoading(true);
-    setMessage("");
-
     const cleanEmail = email.trim().toLowerCase();
-
     if (cleanEmail === "demo" && password === "demo") {
-      setLoading(false);
-      enterDemoAccount();
+      await enterDemoAccount();
       return;
     }
+
+    setLoading(true);
+    setMessage("");
 
     if (!cleanEmail || !password) {
       setMessage("Please enter both email and password.");

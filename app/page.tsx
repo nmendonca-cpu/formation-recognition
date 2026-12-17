@@ -1409,7 +1409,11 @@ export default function FormationRecognitionWorkingApp() {
 
    useEffect(() => {
   const checkAuth = async () => {
-    if (window.localStorage.getItem(DEMO_SESSION_STORAGE_KEY) === "true") {
+    const supabase = createClient();
+    const { data } = await supabase.auth.getUser();
+    const user = data.user;
+
+    if (!user && window.localStorage.getItem(DEMO_SESSION_STORAGE_KEY) === "true") {
       setCurrentUser((prev) => (prev?.id === DEMO_USER_ID ? prev : {
         ...DEMO_USER,
         stats: {
@@ -1427,16 +1431,13 @@ export default function FormationRecognitionWorkingApp() {
       return;
     }
 
-    const supabase = createClient();
-    const { data, error } = await supabase.auth.getUser();
-
-    if (error || !data.user) {
+    if (!user) {
       setCurrentUser(null);
       router.push("/login");
       return;
     }
 
-    const user = data.user;
+    window.localStorage.removeItem(DEMO_SESSION_STORAGE_KEY);
 
     const { data: profileData } = await supabase
   .from("profiles")
@@ -3946,6 +3947,9 @@ const existingStats =
                 <AvatarBadge name={currentUser.name} avatarUrl={currentUser.avatarUrl} />
                 <div className="min-w-0">
                   <div className="truncate text-lg font-semibold text-slate-900">{currentUser.name}</div>
+                  {currentUser.id === DEMO_USER_ID ? (
+                    <span className="inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">Guest – scores not saved</span>
+                  ) : null}
                   <div className="text-sm text-slate-500">Team: {currentUser.teamCode}</div>
                 </div>
               </div>
