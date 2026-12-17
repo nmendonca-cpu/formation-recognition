@@ -32,12 +32,12 @@ const alignment = loadSource(resolve(root, 'lib/alignment/alignmentLogic.ts'));
 const blitz = loadSource(resolve(root, 'lib/blitz/blitzLogic.ts'));
 const { buildBlitzBoardShell } = loadSource(resolve(root, 'lib/blitz/blitzRenderer.ts'));
 
-// At lg (1024 px), the widest desktop rail is 360 px. Subtract the page
-// and card padding, card border, column gap, rail, and field border.
-const desktopWidth = 1024 - 48 - 48 - 2 - 16 - 360;
+const bubbleDiameter = 40;
+const olGap = Math.min(...[formation.getLineXs(false), formation.getLineXs(true)].map((xs) => xs[1] - xs[0]));
+// Include the two one-pixel field borders in the board's outer width.
+const desktopWidth = bubbleDiameter / (olGap / 100) + 2;
 const fieldWidth = desktopWidth - 2;
 const fieldHeight = desktopWidth * 9 / 19 - 2;
-const bubbleDiameter = 40;
 const fronts = ['4-3', '4-4'];
 let boards = 0;
 let overlaps = 0;
