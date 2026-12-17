@@ -1020,7 +1020,7 @@ export default function FormationRecognitionWorkingApp() {
   const [offenseBuildViewMode, setOffenseBuildViewMode] = useState<OffenseBuildViewMode>("quiz");
   const [filmViewMode, setFilmViewMode] = useState<FilmViewMode>("study");
   const [filmSubmode, setFilmSubmode] = useState<FilmSubmode>("read_key");
-  const [mode, setMode] = useState<AppMode>("offense_build");
+  const [requestedMode, setMode] = useState<AppMode>("offense_build");
   const [currentUser, setCurrentUser] = useState<UserRecord | null>(null);
   const [leaderboardEntries, setLeaderboardEntries] = useState<LeaderboardEntry[]>([]);
   const [accountDirectoryEntries, setAccountDirectoryEntries] = useState<LeaderboardEntry[]>([]);
@@ -1033,7 +1033,7 @@ export default function FormationRecognitionWorkingApp() {
   const [repAttemptId, setRepAttemptId] = useState(0);
   const [selectedPlaybooks, setSelectedPlaybooks] = useState<PlaybookKey[]>(["Foothill", "Pro", "Wing T"]);
   const [personnelFilter, setPersonnelFilter] = useState<string>("Any");
-  const [appSection, setAppSection] = useState<AppSection>("offense");
+  const [selectedAppSection, setAppSection] = useState<AppSection>("offense");
   const [selectedLeaderboardSection, setSelectedLeaderboardSection] = useState<LeaderboardSection>("defense");
   const [selectedLeaderboardMode, setSelectedLeaderboardMode] = useState<LeaderboardMode>("quiz");
   const [passConceptFamilyFilter, setPassConceptFamilyFilter] = useState<PassConceptFamilyFilter>("2x2");
@@ -1127,6 +1127,17 @@ export default function FormationRecognitionWorkingApp() {
     backfield: "Under Center",
   });
   const [authChecked, setAuthChecked] = useState(false);
+  const canAccessAdmin = Boolean(currentUser?.isAdmin);
+  const editorBlocked = authChecked && !canAccessAdmin && requestedMode === "editor";
+  const mode = editorBlocked ? "offense_build" : requestedMode;
+  const appSection = selectedAppSection === "admin" && !canAccessAdmin ? "offense" : selectedAppSection;
+
+  useEffect(() => {
+    if (editorBlocked) {
+      setMode("offense_build");
+      setAppSection("offense");
+    }
+  }, [editorBlocked]);
 
   const emptyStats = (): UserStats => ({
     ...DEFAULT_STATS,
@@ -1186,25 +1197,22 @@ export default function FormationRecognitionWorkingApp() {
       };
 
       const savedMode = postLogin ? undefined : savedViewState.mode;
-      const hasSavedMode = Boolean(savedMode && MODE_OPTIONS.some((option) => option.value === savedMode));
+      const savedModeOption = MODE_OPTIONS.find((option) => option.value === savedMode);
+      const savedSection = APP_SECTION_OPTIONS.find((option) => option.value === savedViewState.appSection)?.value;
 
       if (savedMode === "quiz") {
         setMode("study");
         setAppSection(getSectionForMode("study"));
         setFormationTrainerViewMode("quiz");
         skipNextModeRandomizeRef.current = true;
-      } else if (savedMode && hasSavedMode) {
+      } else if (savedMode && savedModeOption) {
         setMode(savedMode);
-        setAppSection(getSectionForMode(savedMode));
+        setAppSection(savedModeOption.hiddenFromNav && savedSection ? savedSection : savedModeOption.section);
         skipNextModeRandomizeRef.current = true;
       }
 
-      if (
-        !postLogin && !hasSavedMode &&
-        savedViewState.appSection &&
-        APP_SECTION_OPTIONS.some((option) => option.value === savedViewState.appSection)
-      ) {
-        setAppSection(savedViewState.appSection);
+      if (!postLogin && !savedModeOption && savedSection) {
+        setAppSection(savedSection);
       }
 
       if (
@@ -3843,7 +3851,7 @@ const existingStats =
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="max-h-80 overflow-y-auto">
-                      {APP_SECTION_OPTIONS.map((option) => (
+                      {APP_SECTION_OPTIONS.filter((option) => option.value !== "admin" || canAccessAdmin).map((option) => (
                         <SelectItem key={option.value} value={option.value}>
                           {option.label}
                         </SelectItem>
