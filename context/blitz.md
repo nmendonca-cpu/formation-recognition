@@ -10,6 +10,7 @@
 - Newton → Fields behavior only vs detached #3 in 3x1.
 - FS `MOF` path always points to board bottom.
 - Hash boundary `C/F`: near numbers, discussed depth.
+- Ni, BS, and off-center FS keep Curl/Flat, MCD, and Wall Flat on their aligned side of the ball. A centered FS uses the existing coverage side. A corner with MCD underneath plays the match third on that side.
 - Cover 2 flat landmarks wider than Cover 3 `C/F`; keep distinct.
 - Brady: boundary B-gap. Fitz: mirror, field B-gap. Blitz-side DE COP rush.
 - Bradshaw: BS blitz, SDE drop, Mike weak hook, Will C/F.

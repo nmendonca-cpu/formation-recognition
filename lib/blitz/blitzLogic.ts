@@ -500,6 +500,25 @@ export function getBlitzOriginX(offensePlayers: PlayerDot[]) {
   return offensePlayers.find((player) => player.id === "C")?.x ?? 50;
 }
 
+const matchFlatDefenders = new Set(["Ni", "BS", "FS"]);
+const curlFlatFamily = new Set<BlitzPathwayId>(["curl_flat", "weak_curl_flat", "mcd", "weak_mcd", "wall_flat", "weak_wall_flat"]);
+
+function getAlignedCurlFlatSide(defender: PlayerDot | undefined, originX: number): Side | null {
+  if (!defender || !matchFlatDefenders.has(defender.id)) return null;
+  if (defender.id === "FS" && defender.x === originX) return null;
+  return defender.x < originX ? "left" : "right";
+}
+
+function getCurlFlatCoverageSide(
+  pathwayId: BlitzPathwayId,
+  defender: PlayerDot | undefined,
+  originX: number,
+  strongSide: Side,
+  weakSide: Side,
+): Side {
+  return getAlignedCurlFlatSide(defender, originX) ?? (pathwayId.startsWith("weak_") ? weakSide : strongSide);
+}
+
 export function getBlitzRelativeX(offensePlayers: PlayerDot[], centeredX: number) {
   return clamp(getBlitzOriginX(offensePlayers) + centeredX - 50, 3, 97);
 }
@@ -772,11 +791,11 @@ export function buildBlitzPathwayOverlay({
       { x: clamp(defender.x + awayFromCenter * 6, 3, 97), y: losY - 12 },
     ];
   } else if (pathwayId === "curl_flat" || pathwayId === "weak_curl_flat" || pathwayId === "mcd" || pathwayId === "weak_mcd") {
-    const curlFlatSide = pathwayId === "weak_curl_flat" || pathwayId === "weak_mcd" ? weakCoverageSide : strongCoverageSide;
+    const curlFlatSide = getCurlFlatCoverageSide(pathwayId, defender, originX, strongCoverageSide, weakCoverageSide);
     const targetX = getBlitzCurlFlatTargetX(offensePlayers, curlFlatSide, passStrength);
     path = makeCoveragePath(targetX, isFourThreeSafety ? safetyDownhillY : defender.y + 15);
   } else if (pathwayId === "wall_flat" || pathwayId === "weak_wall_flat") {
-    const wallFlatSide = pathwayId === "weak_wall_flat" ? weakCoverageSide : strongCoverageSide;
+    const wallFlatSide = getCurlFlatCoverageSide(pathwayId, defender, originX, strongCoverageSide, weakCoverageSide);
     path = makeCoveragePath(
       getBlitzCoverageHashX(offensePlayers, wallFlatSide),
       isFourThreeSafety ? safetyDownhillY : getBlitzWallFlatDepthY(defender, offensePlayers, defensePlayers, wallFlatSide),
@@ -1550,7 +1569,6 @@ export function getBlitzTemplateAssignments({
     if (inputAssignments.some((assignment) => assignment.layer === "cover2")) return inputAssignments;
     if (getBlitzCallType(callId) === "location_name") return inputAssignments;
 
-    const matchEligibleCfDefenders = new Set(["Ni", "BS", "FS"]);
     const sideThird = (side: Side, isMatch: boolean): BlitzPathwayId => (
       side === "left"
         ? isMatch ? "match_third_left" : "deep_area_third_left"
@@ -1563,23 +1581,27 @@ export function getBlitzTemplateAssignments({
         : strongCfPathwayForSide(side)
     );
     const getCfSide = (assignment: typeof assignments[number]): Side | null => {
-      if (assignment.pathwayId === "curl_flat" || assignment.pathwayId === "mcd" || assignment.pathwayId === "wall_flat") return strongCoverageSide;
-      if (assignment.pathwayId === "weak_curl_flat" || assignment.pathwayId === "weak_mcd" || assignment.pathwayId === "weak_wall_flat") return weakCoverageSide;
       if (assignment.pathwayId === "drop_curl_flat") return defenderSide(assignment.defenderId);
-      return null;
+      if (!curlFlatFamily.has(assignment.pathwayId)) return null;
+      const defender = defensePlayers.find((player) => player.id === assignment.defenderId);
+      return getCurlFlatCoverageSide(assignment.pathwayId, defender, originX, strongCoverageSide, weakCoverageSide);
     };
 
     let nextAssignments = inputAssignments;
     (["left", "right"] as Side[]).forEach((side) => {
-      const cfAssignment = nextAssignments.find((assignment) => (
+      const sideAssignments = nextAssignments.filter((assignment) => (
         assignment.layer === "coverage"
         && getCfSide(assignment) === side
       ));
+      const matchAssignment = sideAssignments.find((assignment) => (
+        matchFlatDefenders.has(assignment.defenderId) && curlFlatFamily.has(assignment.pathwayId)
+      ));
+      const cfAssignment = matchAssignment ?? sideAssignments[0];
       if (!cfAssignment) return;
 
-      const canMatch = matchEligibleCfDefenders.has(cfAssignment.defenderId);
+      const canMatch = Boolean(matchAssignment);
       nextAssignments = nextAssignments.map((assignment) => {
-        if (assignment === cfAssignment && ["curl_flat", "weak_curl_flat", "mcd", "weak_mcd", "wall_flat", "weak_wall_flat"].includes(assignment.pathwayId)) {
+        if (assignment === cfAssignment && curlFlatFamily.has(assignment.pathwayId)) {
           return { ...assignment, pathwayId: canMatch ? sideCf(side) : normalCf(side) };
         }
         if (
@@ -1615,6 +1637,16 @@ export function getBlitzTemplateAssignments({
 
     return inputAssignments.map((assignment) => {
       if (assignment.layer !== "coverage") return assignment;
+      if (curlFlatFamily.has(assignment.pathwayId)) {
+        const defender = defensePlayers.find((player) => player.id === assignment.defenderId);
+        const alignedSide = getAlignedCurlFlatSide(defender, originX);
+        if (alignedSide) {
+          const pathwayId = alignedSide === boundarySide
+            ? toBoundaryPathway(assignment.pathwayId)
+            : toFieldPathway(assignment.pathwayId);
+          return { ...assignment, pathwayId };
+        }
+      }
       if (boundaryCoverageDefenders.has(assignment.defenderId)) {
         return { ...assignment, pathwayId: toBoundaryPathway(assignment.pathwayId) };
       }
