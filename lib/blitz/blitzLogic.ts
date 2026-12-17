@@ -1012,27 +1012,18 @@ export function getBlitzTemplateAssignments({
     addCornerThirds();
   };
   const passAway: Side = passStrength === "left" ? "right" : "left";
-  const weakSideEligibleCount = offensePlayers.filter((player) => (
-    ![...FIXED_OL_IDS, "QB", "RB", "R", "F", "FB"].includes(player.id as any)
-    && (passAway === "left" ? player.x < originX : player.x > originX)
-  )).length;
-  const boundarySide: Side | null = boardSpot === "hash"
-    ? "right"
-    : Math.abs(originX - getBlitzHash("right")) < 1.5
-    ? "right"
-    : Math.abs(originX - getBlitzHash("left")) < 1.5
-      ? "left"
-      : null;
+  const countReceivers = (side: Side) => getBlitzOrderedEligibles(offensePlayers, side)
+    .filter((player) => !["RB", "R", "F", "FB"].includes(player.id)).length;
+  const isThreeByOne = countReceivers(passStrength) === 3 && countReceivers(passAway) === 1;
+  const boundarySide = getBlitzBoundarySide(offensePlayers) ?? (boardSpot === "hash" ? "right" : null);
   const fieldSide: Side | null = boundarySide ? boundarySide === "left" ? "right" : "left" : null;
   const strongCoverageSide: Side = fieldSide ?? passStrength;
   const weakCoverageSide: Side = boundarySide ?? passAway;
   const strongCfPathwayForSide = (side: Side): BlitzPathwayId => side === strongCoverageSide ? "curl_flat" : "weak_curl_flat";
   const strongHookPathwayForSide = (side: Side): BlitzPathwayId => side === strongCoverageSide ? "strong_hook" : "weak_hook";
-  const getDropperPathway = (dropperId: string, pressureSide: Side): BlitzPathwayId => {
-    const dropperSide = pressureSide === "left" ? "right" : "left";
-    if (boundarySide && defenderSide(dropperId) === boundarySide) return "drop_curl_flat";
-    return passAway === dropperSide && weakSideEligibleCount <= 1 ? "drop_curl_flat" : "drop_hook";
-  };
+  const deDropPathway = (deSide: Side): BlitzPathwayId => (
+    deSide === boundarySide || (isThreeByOne && deSide === passAway) ? "drop_curl_flat" : "drop_hook"
+  );
   const byOffenseId = Object.fromEntries(offensePlayers.map((player) => [player.id, player])) as Record<string, PlayerDot | undefined>;
   const hasDetachedNumberThreeThreeByOne = ["left", "right"].some((side) => {
     const eligibles = getBlitzOrderedEligibles(offensePlayers, side as Side);
@@ -1043,7 +1034,7 @@ export function getBlitzTemplateAssignments({
     return Boolean(tackle && Math.abs(numberThree.x - tackle.x) > 9);
   });
   const addLastNameCoverage = (blitzerId: string, dropperId: string, pressureSide: Side) => {
-    const dropperPathway = getDropperPathway(dropperId, pressureSide);
+    const dropperPathway = deDropPathway(defenderSide(dropperId));
     const dropperHasCurlFlat = dropperPathway === "drop_curl_flat";
     const hasThreeReceiverPassStrength = getBlitzOrderedEligibles(offensePlayers, passStrength).length >= 3;
     const weakAwayPathway: BlitzPathwayId = hasThreeReceiverPassStrength ? "weak_hook" : "weak_curl_flat";
@@ -1051,7 +1042,7 @@ export function getBlitzTemplateAssignments({
     if (frontMode === "4-3") {
       if (["FC", "BC"].includes(blitzerId)) {
         const boundaryThirdSide = boundarySide ?? defenderSide(blitzerId);
-        add(dropperId, "strong_hook", "coverage");
+        add(dropperId, dropperPathway, "coverage");
         add("FS", "mof", "coverage");
         add("BS", boundaryThirdSide === "left" ? "deep_third_left" : "deep_third_right", "coverage");
         add("Ni", "curl_flat", "coverage");
@@ -1101,7 +1092,7 @@ export function getBlitzTemplateAssignments({
     if (frontMode === "4-4" && ["FC", "BC"].includes(blitzerId)) {
       const boundaryHalf = pressureSide === "left" ? "deep_half_left" : "deep_half_right";
       const fieldHalf = pressureSide === "left" ? "deep_half_right" : "deep_half_left";
-      add(dropperId, "strong_hook", "cover2");
+      add(dropperId, dropperPathway, "cover2");
       add("FS", boundaryHalf, "coverage");
       add(blitzerId === "BC" ? "FC" : "BC", fieldHalf, "coverage");
       add("Ni", "field_flat", "coverage");
@@ -1375,23 +1366,8 @@ export function getBlitzTemplateAssignments({
   const runBearsAutoCheck = () => runTeamNamePressure("M", "edge_pressure");
   const runChicagoAutoCheck = () => runCityNamePressure("M", "edge_pressure", "W", "weak_a_gap_blitz");
   const isQuadBoard = baseBoardId === "quad";
-  const resolveFourThreeDeDropZoneConflicts = () => {
-    if (frontMode !== "4-3") return assignments;
-
-    let nextAssignments = assignments;
-    const hasThreeByOnePassStrength = getBlitzOrderedEligibles(offensePlayers, passStrength).length >= 3
-      && getBlitzOrderedEligibles(offensePlayers, passAway).length <= 1;
-    const getDeDropPathway = (deDrop: typeof assignments[number]): BlitzPathwayId => {
-      const dropSide = defenderSide(deDrop.defenderId);
-      if (hasThreeByOnePassStrength) return dropSide === passStrength ? "drop_hook" : "drop_curl_flat";
-      return "drop_hook";
-    };
-    const deOwnedZone = (deDrop: typeof assignments[number]): BlitzPathwayId => {
-      const dropSide = defenderSide(deDrop.defenderId);
-      const normalizedDrop = getDeDropPathway(deDrop);
-      if (normalizedDrop === "drop_curl_flat") return strongCfPathwayForSide(dropSide);
-      return strongHookPathwayForSide(dropSide);
-    };
+  const resolveDeDropZoneConflicts = (inputAssignments: typeof assignments) => {
+    let nextAssignments = inputAssignments;
     const bumpInside = (pathwayId: BlitzPathwayId): BlitzPathwayId => {
       if (pathwayId === "curl_flat") return "strong_hook";
       if (pathwayId === "weak_curl_flat") return "weak_hook";
@@ -1405,21 +1381,26 @@ export function getBlitzTemplateAssignments({
         ["SDE", "WDE"].includes(assignment.defenderId)
         && ["drop_hook", "drop_curl_flat"].includes(assignment.pathwayId)
         && assignment.layer !== "cover2"
+        && (frontMode === "4-3" || assignment.pathwayId === "drop_curl_flat")
       ))
       .forEach((deDrop) => {
-        const ownedZone = deOwnedZone(deDrop);
+        const dropSide = defenderSide(deDrop.defenderId);
+        const dropsToFlat = deDrop.pathwayId === "drop_curl_flat";
+        const ownedZone = dropsToFlat ? strongCfPathwayForSide(dropSide) : strongHookPathwayForSide(dropSide);
 
         nextAssignments = nextAssignments.map((assignment) => {
-          if (assignment === deDrop) return { ...assignment, pathwayId: getDeDropPathway(deDrop) };
-          if (
-            assignment.layer !== "coverage"
-            || assignment.defenderId === deDrop.defenderId
-            || ["SDE", "WDE"].includes(assignment.defenderId)
-            || assignment.pathwayId !== ownedZone
-          ) {
+          if (assignment.layer !== "coverage" || ["SDE", "WDE"].includes(assignment.defenderId)) {
             return assignment;
           }
-          return { ...assignment, pathwayId: bumpInside(assignment.pathwayId) };
+          if (dropsToFlat) {
+            if (!curlFlatFamily.has(assignment.pathwayId)) return assignment;
+            const defender = defensePlayers.find((player) => player.id === assignment.defenderId);
+            const flatSide = getCurlFlatCoverageSide(assignment.pathwayId, defender, originX, strongCoverageSide, weakCoverageSide);
+            if (flatSide !== dropSide) return assignment;
+          } else if (assignment.pathwayId !== ownedZone) {
+            return assignment;
+          }
+          return { ...assignment, pathwayId: bumpInside(ownedZone) };
         });
       });
 
@@ -1685,7 +1666,7 @@ export function getBlitzTemplateAssignments({
   if (callId === "bucs") runTeamNamePressureWithCop("M", "field_b_gap_blitz", getFieldOrPassStrengthSide());
   if (callId === "tampa_bay") runCityNamePressureWithCop("M", "field_b_gap_blitz", "W", "weak_a_gap_blitz", getFieldOrPassStrengthSide());
 
-  return markLocationThirdsAsEyes(resolveMatchCoverage(resolveHashBoardCoverageSides(resolveFourThreeWallFlatCoverage(resolveFourThreeLocationEyesCoverage(resolveFourThreeDeDropZoneConflicts())))));
+  return markLocationThirdsAsEyes(resolveMatchCoverage(resolveDeDropZoneConflicts(resolveHashBoardCoverageSides(resolveFourThreeWallFlatCoverage(resolveFourThreeLocationEyesCoverage(assignments))))));
 }
 
 export function buildBlitzTemplateOverlays({
@@ -1715,23 +1696,7 @@ export function buildBlitzTemplateOverlays({
   const getDefenderSide = (defenderId: string): Side => (
     (defensePlayers.find((player) => player.id === defenderId)?.x ?? originX) < originX ? "left" : "right"
   );
-  const passAway: Side = passStrength === "left" ? "right" : "left";
-  const passStrengthEligibleCount = offensePlayers.filter((player) => (
-    ![...FIXED_OL_IDS, "QB", "RB", "R", "F", "FB"].includes(player.id as any)
-    && (passStrength === "left" ? player.x < originX : player.x > originX)
-  )).length;
-  const hasThreeReceiverPassStrength = passStrengthEligibleCount >= 3;
-  const assignments = getBlitzTemplateAssignments({ callId, baseBoardId, defensePlayers, offensePlayers, passStrength, frontMode, boardSpot }).map((assignment) => {
-    if (
-      hasThreeReceiverPassStrength
-      && ["SDE", "WDE"].includes(assignment.defenderId)
-      && assignment.pathwayId === "drop_hook"
-      && getDefenderSide(assignment.defenderId) === passAway
-    ) {
-      return { ...assignment, pathwayId: "drop_curl_flat" as BlitzPathwayId };
-    }
-    return assignment;
-  });
+  const assignments = getBlitzTemplateAssignments({ callId, baseBoardId, defensePlayers, offensePlayers, passStrength, frontMode, boardSpot });
   const deDropSides = assignments
     .filter((assignment) => (
       ["SDE", "WDE"].includes(assignment.defenderId)
