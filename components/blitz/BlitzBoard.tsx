@@ -955,33 +955,40 @@ export function BlitzBoard({
         </div>
         {blitzViewMode === "quiz" ? (
           <>
-            <div className="rounded-xl border bg-slate-50 p-3">
-              <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                {blitzQuizSubmode === "create" ? "Create the Blitz" : "Quiz"}
-              </div>
-              <div className="text-lg font-bold text-slate-900">{getBlitzBoardCallLabel(selectedBlitzCallId, selectedBlitzFrontMode)}</div>
-              <div className="mt-1 text-xs text-slate-500">
-                {selectedBlitzFrontMode} {selectedBlitzBoardSpot.toUpperCase()} vs {BLITZ_BASE_BOARD_OPTIONS.find((option) => option.value === selectedBlitzBaseBoardId)?.label ?? "Formation"}
-              </div>
+            <div className="truncate rounded-xl border bg-slate-50 p-2 text-xs text-slate-500">
+              <span className="font-semibold">{blitzQuizSubmode === "create" ? "Create the Blitz" : "Quiz"}</span>
+              {" · "}<span className="font-bold text-slate-900">{getBlitzBoardCallLabel(selectedBlitzCallId, selectedBlitzFrontMode)}</span>
+              {" · "}{selectedBlitzFrontMode} {selectedBlitzBoardSpot.toUpperCase()} vs {BLITZ_BASE_BOARD_OPTIONS.find((option) => option.value === selectedBlitzBaseBoardId)?.label ?? "Formation"}
             </div>
-            <div className="rounded-xl border bg-white p-3">
-              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Defender</div>
-              <Select value={selectedBlitzQuizDefender?.id ?? "M"} onValueChange={setSelectedBlitzQuizDefenderId}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="max-h-80 overflow-y-auto">
-                  {blitzPreview.defensePlayers.map((defender) => (
-                    <SelectItem key={defender.id} value={defender.id}>
-                      {defender.id}{blitzQuizAnswers[defender.id] ? ` - ${blitzQuizAnswers[defender.id]}` : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            <div className="grid grid-cols-4 gap-1.5">
+              {blitzPreview.defensePlayers.map((defender) => {
+                const isWrong = blitzQuizChecked && blitzQuizAnswers[defender.id] !== blitzQuizAnswerKey[defender.id];
+                const isCorrect = blitzQuizChecked && blitzQuizAnswers[defender.id] === blitzQuizAnswerKey[defender.id];
+                return (
+                  <button
+                    key={defender.id}
+                    type="button"
+                    onClick={() => setSelectedBlitzQuizDefenderId(defender.id)}
+                    className={`rounded-xl border px-2 py-1.5 text-xs font-bold transition ${
+                      selectedBlitzQuizDefenderId === defender.id
+                        ? "border-slate-950 bg-slate-950 text-white"
+                        : isCorrect
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                          : isWrong
+                            ? "border-red-300 bg-red-50 text-red-800"
+                            : blitzQuizAnswers[defender.id]
+                              ? "border-sky-200 bg-sky-50 text-sky-800"
+                              : "border-slate-200 bg-white text-slate-700"
+                    }`}
+                  >
+                    {defender.id}
+                  </button>
+                );
+              })}
             </div>
             {selectedBlitzQuizDefender ? (
-              <div className="rounded-xl border bg-white p-3">
-                <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Assignment</div>
+              <div>
+                <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Assignment</div>
                 <Select
                   value={selectedBlitzQuizAnswer}
                   onValueChange={(value) => {
@@ -1003,32 +1010,6 @@ export function BlitzBoard({
                 </Select>
               </div>
             ) : null}
-            <div className="grid grid-cols-3 gap-2">
-              {blitzPreview.defensePlayers.map((defender) => {
-                const isWrong = blitzQuizChecked && blitzQuizAnswers[defender.id] !== blitzQuizAnswerKey[defender.id];
-                const isCorrect = blitzQuizChecked && blitzQuizAnswers[defender.id] === blitzQuizAnswerKey[defender.id];
-                return (
-                  <button
-                    key={defender.id}
-                    type="button"
-                    onClick={() => setSelectedBlitzQuizDefenderId(defender.id)}
-                    className={`rounded-xl border px-2 py-2 text-sm font-bold transition ${
-                      selectedBlitzQuizDefenderId === defender.id
-                        ? "border-slate-950 bg-slate-950 text-white"
-                        : isCorrect
-                          ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                          : isWrong
-                            ? "border-red-300 bg-red-50 text-red-800"
-                            : blitzQuizAnswers[defender.id]
-                              ? "border-sky-200 bg-sky-50 text-sky-800"
-                              : "border-slate-200 bg-white text-slate-700"
-                    }`}
-                  >
-                    {defender.id}
-                  </button>
-                );
-              })}
-            </div>
             <div className="grid grid-cols-2 gap-2">
               <Button
                 className="rounded-xl"
@@ -1039,10 +1020,10 @@ export function BlitzBoard({
               </Button>
               <Button
                 variant="outline"
-                className="rounded-xl px-2 text-xs sm:text-sm"
+                className="whitespace-nowrap rounded-xl px-2 text-xs sm:text-sm"
                 onClick={toggleBlitzQuizAnswerKey}
               >
-                {showBlitzQuizAnswerKey ? "Hide Correct Answer" : "Show Only Correct Answer"}
+                {showBlitzQuizAnswerKey ? "Hide Answer" : "Show Answer"}
               </Button>
               <Button variant="outline" className="col-span-2 rounded-xl" onClick={randomizeBlitzQuizRep}>
                 Random Rep
