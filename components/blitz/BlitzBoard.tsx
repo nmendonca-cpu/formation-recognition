@@ -923,6 +923,7 @@ export function BlitzBoard({
           </div>
           <TrainingFieldComponent
             offensePlayers={blitzPreview.offensePlayers}
+            dimOffenseOnAnswers={blitzViewMode === "quiz" && blitzQuizChecked}
             defensePlayers={blitzPreview.defensePlayers}
             routeOverlays={blitzQuizDisplayOverlays}
             routeOverlaysOnTop
