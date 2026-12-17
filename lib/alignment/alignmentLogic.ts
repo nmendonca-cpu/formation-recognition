@@ -68,7 +68,7 @@ export function getAlignmentLandmarks(formation: FormationMeta): Landmark[] {
     if (inline) return { player: inline, type: "inline" as const };
 
     const wing = sideSkill
-      .filter((p) => Math.abs(p.y - WING_Y) < 1.0 && (
+      .filter((p) => isWingLikePlayer(p) && (
         Math.abs(p.x - generatedWingX) < 0.75 ||
         (Math.abs(p.x - wingX) <= 3.5 && Math.abs(p.x - tackleX) <= 8)
       ))
@@ -484,14 +484,14 @@ export function getWingSurface(formation: FormationMeta, side: Side) {
   const wide = olGap > tightLine[1] - tightLine[0];
   const wingRange = Math.max(10, Math.abs(getWing(side, wide) - tackleX));
   const players = findEligibleOnSide(formation, side)
-    .filter((p) => Math.abs(p.y - WING_Y) < 0.75 && (
+    .filter((p) => isWingLikePlayer(p) && (
       Math.abs(p.x - tackleX) <= wingRange ||
       (p.id === "U" && Math.abs(p.x - getAttached(side, wide, 2)) < 0.75)
     ))
     .sort((a, b) => Math.abs(a.x - tackleX) - Math.abs(b.x - tackleX));
   if (!players.length && formation.name.includes("B Trips")) {
     const attachedWing = findEligibleOnSide(formation, side)
-      .filter((p) => p.id === "H" && Math.abs(p.y - WING_Y) < 1.25 && Math.abs(p.x - tackleX) <= 10)
+      .filter((p) => p.id === "H" && isWingLikePlayer(p) && Math.abs(p.x - tackleX) <= 10)
       .sort((a, b) => Math.abs(a.x - tackleX) - Math.abs(b.x - tackleX));
     return attachedWing[0] || null;
   }

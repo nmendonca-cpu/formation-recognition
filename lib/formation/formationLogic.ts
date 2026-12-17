@@ -9,6 +9,7 @@ export type PlayerDot = {
   id: string;
   x: number;
   y: number;
+  wing?: true;
 };
 
 export type FormationMeta = {
@@ -69,8 +70,13 @@ export const FIXED_OL_IDS = ["LT", "LG", "C", "RG", "RT"] as const;
 export const TIGHT_OLINE_X = [40, 45, 50, 55, 60] as const;
 export const ALIGNMENT_OLINE_X = [38, 44, 50, 56, 62] as const;
 export const LOS_Y = 36;
-export const OFF_Y = 28;
-export const WING_Y = LOS_Y - (LOS_Y - OFF_Y) * 0.75;
+const OL_TANGENT_WIDTH = 40 / (Math.min(...[TIGHT_OLINE_X, ALIGNMENT_OLINE_X].map((xs) => xs[1] - xs[0])) / 100);
+const REFERENCE_FIELD_HEIGHT = (OL_TANGENT_WIDTH + 2) * 9 / 19 - 2;
+export const BUBBLE_Y = (40 / REFERENCE_FIELD_HEIGHT) * 100;
+export const OFF_Y = LOS_Y - BUBBLE_Y;
+export const WING_Y = OFF_Y;
+const EMPTY_RB_Y = 28;
+const LEGACY_WING_Y = 30;
 // Round up one 40px diameter at the OL-tangent field's height (377.89px).
 const BACKFIELD_DEPTH_GAP = 10.6;
 export const QB_UNDER_Y = LOS_Y - BACKFIELD_DEPTH_GAP;
@@ -124,7 +130,6 @@ export function getFlexTe(side: Side, wide = false) {
 }
 
 export function getWing(side: Side, wide = false) {
-  // At the OL-tangent field size, 4.125 width units and 6 depth units clear 40px.
   return getAttached(side, wide) + (side === "right" ? 4.125 : -4.125);
 }
 
@@ -196,7 +201,7 @@ export function countsAsNonBackfieldEligible(p: PlayerDot) {
 }
 
 export function isWingLikePlayer(p: PlayerDot) {
-  return Math.abs(p.y - WING_Y) < 1.0;
+  return p.wing === true || Math.abs(p.y - LEGACY_WING_Y) < 1.0;
 }
 
 export function isTrueWideReceiver(p: PlayerDot) {
@@ -284,7 +289,7 @@ export function buildFoothillFormation(call: string, wide = false): FormationMet
   const foothillBaseCalls = ["Bunch Closed", "B Trips", "B Trey", "B Doubles", "Trips", "Trey", "Troop", "Bunch", "Doubles", "Dog", "Quad"] as const;
   const base = foothillBaseCalls.find((baseCall) => call.startsWith(baseCall)) ?? (call.startsWith("B ") ? `${call.split(" ")[0]} ${call.split(" ")[1]}` : call.split(" ")[0]);
   const players: PlayerDot[] = [...baseLine(wide), { id: "QB", x: 50, y: isGun || isEmpty ? QB_GUN_Y : QB_UNDER_Y }];
-  const add = (id: string, x: number, y: number) => players.push({ id, x, y });
+  const add = (id: string, x: number, y: number, wing?: true) => players.push(wing ? { id, x, y, wing } : { id, x, y });
 
   if (!isEmpty) {
     add("RB", isGun ? (isKing ? 58 : isQueen ? 42 : 50) : 50, isGun ? QB_GUN_Y : RB_DOT_Y);
@@ -293,7 +298,7 @@ export function buildFoothillFormation(call: string, wide = false): FormationMet
   switch (base) {
     case "Trips":
       add("Y", getAttached(side, wide), LOS_Y);
-      add("H", getWing(side, wide), WING_Y);
+      add("H", getWing(side, wide), WING_Y, true);
       add("Z", getWide(side), OFF_Y);
       add("X", getWide(other), LOS_Y);
       break;
@@ -319,7 +324,7 @@ export function buildFoothillFormation(call: string, wide = false): FormationMet
         add("Y", getBunchMiddle(side, wide), LOS_Y);
         add("Z", getBunchOutside(side, wide), OFF_Y);
         add("X", getWide(other), LOS_Y);
-        add("RB", getSlot(other, wide), OFF_Y);
+        add("RB", getSlot(other, wide), EMPTY_RB_Y);
       } else {
         add("H", getBunchWing(side, wide), OFF_Y);
         add("Y", getBunchMiddle(side, wide), LOS_Y);
@@ -345,13 +350,13 @@ export function buildFoothillFormation(call: string, wide = false): FormationMet
       const hX = getWing(other, wide);
       add("Y", getAttached(side, wide), LOS_Y);
       add("Z", getWide(side), OFF_Y);
-      add("H", hX, WING_Y);
+      add("H", hX, WING_Y, true);
       add("X", getWide(other), LOS_Y);
       break;
     }
     case "B Trips":
       add("Y", getAttached(side, wide), LOS_Y);
-      add("H", getWing(other, wide), WING_Y);
+      add("H", getWing(other, wide), WING_Y, true);
       add("Z", getSlot(other, wide), OFF_Y);
       add("X", getWide(other), LOS_Y);
       break;
@@ -363,7 +368,7 @@ export function buildFoothillFormation(call: string, wide = false): FormationMet
       break;
     case "B Doubles":
       add("Y", getAttached(side, wide), LOS_Y);
-      add("H", getWing(side, wide), WING_Y);
+      add("H", getWing(side, wide), WING_Y, true);
       add("Z", getSlot(other, wide), OFF_Y);
       add("X", getWide(other), LOS_Y);
       break;
@@ -383,7 +388,7 @@ export function buildFoothillFormation(call: string, wide = false): FormationMet
 
   if (isEmpty && base !== "Bunch") {
     const emptyBackSide: Side = base === "Doubles" ? side : other;
-    add("RB", getSlot(emptyBackSide, wide), OFF_Y);
+    add("RB", getSlot(emptyBackSide, wide), EMPTY_RB_Y);
   }
 
   const passStrength: Side = computePassStrengthFromEligibles(players, side, {
@@ -414,7 +419,7 @@ export function buildWingTFormation(call: string, wide = false): FormationMeta {
   const isClosed = call.startsWith("Wing T Closed");
 
   const players: PlayerDot[] = [...baseLine(wide), { id: "QB", x: 50, y: QB_UNDER_Y }];
-  const add = (id: string, x: number, y: number) => players.push({ id, x, y });
+  const add = (id: string, x: number, y: number, wing?: true) => players.push(wing ? { id, x, y, wing } : { id, x, y });
   const xs = getLineXs(wide);
   const useFarBackfield = isFar;
   const useNearBackfield = isNear;
@@ -429,14 +434,14 @@ export function buildWingTFormation(call: string, wide = false): FormationMeta {
   add("Y", getAttached(side, wide), LOS_Y);
 
   if (isDoubleWing) {
-    add("Z", getWing(side, wide), WING_Y);
-    add("H", getAttached(other, wide), WING_Y);
+    add("Z", getWing(side, wide), WING_Y, true);
+    add("H", getAttached(other, wide), WING_Y, true);
     add("X", getWide(other), LOS_Y);
   } else if (isClosed) {
     add("Z", getSlot(other, wide), OFF_Y);
     add("X", getWide(other), LOS_Y);
   } else {
-    add("Z", getWing(side, wide), WING_Y);
+    add("Z", getWing(side, wide), WING_Y, true);
     if (isUnbalanced) {
       add("X", getWide(side), LOS_Y);
     } else {
@@ -474,7 +479,7 @@ export function buildProFormation(call: string, wide = false): FormationMeta {
   const isAceTrey = call.startsWith("Ace Trey");
   const isFlank = call.startsWith("Flank");
   const players: PlayerDot[] = [...baseLine(wide), { id: "QB", x: 50, y: QB_UNDER_Y }];
-  const add = (id: string, x: number, y: number) => players.push({ id, x, y });
+  const add = (id: string, x: number, y: number, wing?: true) => players.push(wing ? { id, x, y, wing } : { id, x, y });
   const xs = getLineXs(wide);
   const fbX = isFar ? (side === "right" ? xs[1] : xs[3]) : isNear ? (side === "right" ? xs[3] : xs[1]) : 50;
 
@@ -508,7 +513,7 @@ export function buildProFormation(call: string, wide = false): FormationMeta {
   }
   if (isFlank) {
     add("Y", getAttached(side, wide), LOS_Y);
-    add("U", getAttached(side, wide, 2), WING_Y);
+    add("U", getAttached(side, wide, 2), WING_Y, true);
     add("Z", getSlot(other, wide), OFF_Y);
     add("X", getWide(other), LOS_Y);
     add("RB", 50, RB_DOT_Y);
@@ -568,6 +573,11 @@ export function getOffenseBuildLandmarks(formation?: FormationMeta): Landmark[] 
     { id: "o-wide-left-off", x: 8, y: OFF_Y, layer: "offense" },
     { id: "o-wide-right-off", x: 92, y: OFF_Y, layer: "offense" },
   ];
+
+  if (formation?.backfield === "Empty") {
+    const rb = formation.players.find((player) => player.id === "RB");
+    if (rb) landmarks.push({ id: "o-empty-rb", x: rb.x, y: rb.y, layer: "offense" });
+  }
 
   if (formation?.playbook === "Pro") {
     for (const player of formation.players) {

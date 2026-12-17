@@ -37,7 +37,7 @@ const olGap = Math.min(...[formation.getLineXs(false), formation.getLineXs(true)
 // Include the two one-pixel field borders in the board's outer width.
 const desktopWidth = bubbleDiameter / (olGap / 100) + 2;
 const fieldWidth = desktopWidth - 2;
-const fieldHeight = desktopWidth * 9 / 19 - 2;
+const fieldHeight = (bubbleDiameter / formation.BUBBLE_Y) * 100;
 const fronts = ['4-3', '4-4'];
 let boards = 0;
 let overlaps = 0;
