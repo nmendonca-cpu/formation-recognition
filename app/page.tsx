@@ -245,6 +245,7 @@ const MODE_OPTIONS: { value: AppMode; label: string; title: string; section: App
 ];
 const VIEW_STATE_STORAGE_KEY = "formation-recognition-view-state";
 const DEMO_SESSION_STORAGE_KEY = "formation-recognition-demo-session";
+const POST_LOGIN_STORAGE_KEY = "formation-recognition-post-login";
 const DEMO_USER_ID = "demo-user";
 const AVATAR_BUCKET = "profile-pics";
 const DEFAULT_MODE_STATS: ModeScoreStats = {
@@ -1001,7 +1002,7 @@ export default function FormationRecognitionWorkingApp() {
   const filmStudyTimeRafRef = useRef<number | null>(null);
   const didHydrateViewStateRef = useRef(false);
   const skipNextModeRandomizeRef = useRef(false);
-  const previousModeRef = useRef<AppMode>("study");
+  const previousModeRef = useRef<AppMode>("offense_build");
   const previousAlignmentViewModeRef = useRef<AlignmentViewMode>("study");
   const previousFormationFilterSignatureRef = useRef("");
   const lastFilmRandomizeSignatureRef = useRef<string>("");
@@ -1019,7 +1020,7 @@ export default function FormationRecognitionWorkingApp() {
   const [offenseBuildViewMode, setOffenseBuildViewMode] = useState<OffenseBuildViewMode>("quiz");
   const [filmViewMode, setFilmViewMode] = useState<FilmViewMode>("study");
   const [filmSubmode, setFilmSubmode] = useState<FilmSubmode>("read_key");
-  const [mode, setMode] = useState<AppMode>("study");
+  const [mode, setMode] = useState<AppMode>("offense_build");
   const [currentUser, setCurrentUser] = useState<UserRecord | null>(null);
   const [leaderboardEntries, setLeaderboardEntries] = useState<LeaderboardEntry[]>([]);
   const [accountDirectoryEntries, setAccountDirectoryEntries] = useState<LeaderboardEntry[]>([]);
@@ -1032,7 +1033,7 @@ export default function FormationRecognitionWorkingApp() {
   const [repAttemptId, setRepAttemptId] = useState(0);
   const [selectedPlaybooks, setSelectedPlaybooks] = useState<PlaybookKey[]>(["Foothill", "Pro", "Wing T"]);
   const [personnelFilter, setPersonnelFilter] = useState<string>("Any");
-  const [appSection, setAppSection] = useState<AppSection>("defense");
+  const [appSection, setAppSection] = useState<AppSection>("offense");
   const [selectedLeaderboardSection, setSelectedLeaderboardSection] = useState<LeaderboardSection>("defense");
   const [selectedLeaderboardMode, setSelectedLeaderboardMode] = useState<LeaderboardMode>("quiz");
   const [passConceptFamilyFilter, setPassConceptFamilyFilter] = useState<PassConceptFamilyFilter>("2x2");
@@ -1139,7 +1140,16 @@ export default function FormationRecognitionWorkingApp() {
   });
 
   useEffect(() => {
+    if (didHydrateViewStateRef.current) return;
+
     try {
+      const postLogin = window.sessionStorage.getItem(POST_LOGIN_STORAGE_KEY) === "1";
+      if (postLogin) {
+        window.sessionStorage.removeItem(POST_LOGIN_STORAGE_KEY);
+        setMode("offense_build");
+        setAppSection("offense");
+      }
+
       const rawViewState = window.localStorage.getItem(VIEW_STATE_STORAGE_KEY);
       if (!rawViewState) {
         didHydrateViewStateRef.current = true;
@@ -1175,23 +1185,22 @@ export default function FormationRecognitionWorkingApp() {
         selectedFilmClipId?: string;
       };
 
-      const hasSavedMode = Boolean(
-        savedViewState.mode && MODE_OPTIONS.some((option) => option.value === savedViewState.mode),
-      );
+      const savedMode = postLogin ? undefined : savedViewState.mode;
+      const hasSavedMode = Boolean(savedMode && MODE_OPTIONS.some((option) => option.value === savedMode));
 
-      if (savedViewState.mode === "quiz") {
+      if (savedMode === "quiz") {
         setMode("study");
         setAppSection(getSectionForMode("study"));
         setFormationTrainerViewMode("quiz");
         skipNextModeRandomizeRef.current = true;
-      } else if (savedViewState.mode && MODE_OPTIONS.some((option) => option.value === savedViewState.mode)) {
-        setMode(savedViewState.mode);
-        setAppSection(getSectionForMode(savedViewState.mode));
+      } else if (savedMode && hasSavedMode) {
+        setMode(savedMode);
+        setAppSection(getSectionForMode(savedMode));
         skipNextModeRandomizeRef.current = true;
       }
 
       if (
-        !hasSavedMode &&
+        !postLogin && !hasSavedMode &&
         savedViewState.appSection &&
         APP_SECTION_OPTIONS.some((option) => option.value === savedViewState.appSection)
       ) {

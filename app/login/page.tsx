@@ -6,6 +6,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 
 const DEMO_SESSION_STORAGE_KEY = "formation-recognition-demo-session";
+const POST_LOGIN_STORAGE_KEY = "formation-recognition-post-login";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -26,6 +27,7 @@ export default function LoginPage() {
         return;
       }
       window.localStorage.setItem(DEMO_SESSION_STORAGE_KEY, "true");
+      window.sessionStorage.setItem(POST_LOGIN_STORAGE_KEY, "1");
       router.push("/");
     } catch {
       setMessage("Could not enter the guest account. Please try again.");
@@ -62,6 +64,7 @@ export default function LoginPage() {
     }
 
     window.localStorage.removeItem(DEMO_SESSION_STORAGE_KEY);
+    window.sessionStorage.setItem(POST_LOGIN_STORAGE_KEY, "1");
     setLoading(false);
     router.push("/");
   };
