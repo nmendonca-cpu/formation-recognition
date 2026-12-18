@@ -8,6 +8,7 @@ import {
   PASS_CONCEPT_ROUTE_OPTIONS,
   THREE_BY_ONE_CONCEPTS,
   TWO_BY_TWO_CONCEPTS,
+  type PassConceptCard,
   type PassConceptFamilyFilter,
   type PassConceptQuizMode,
   type PassConceptViewMode,
@@ -56,6 +57,19 @@ export function PassConceptBoard(props: any) {
     passConceptNameResult,
   } = props;
 
+  const conceptFamilySelect = (
+    <Select value={passConceptFamilyFilter} onValueChange={(value: PassConceptFamilyFilter) => setPassConceptFamilyFilter(value)}>
+      <SelectTrigger aria-label="Concept Family">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent className="max-h-80 overflow-y-auto">
+        <SelectItem value="2x2">2x2</SelectItem>
+        <SelectItem value="3x1">3x1</SelectItem>
+        <SelectItem value="all">All</SelectItem>
+      </SelectContent>
+    </Select>
+  );
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap justify-end gap-2">
@@ -89,7 +103,18 @@ export function PassConceptBoard(props: any) {
               </SelectContent>
             </Select>
           </div>
-        ) : null}
+        ) : (
+          <>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Concept Family</span>
+              {conceptFamilySelect}
+            </div>
+            <Button variant="outline" className="self-center whitespace-nowrap rounded-xl !px-2.5 !py-1.5 text-xs" onClick={nextCall}>
+              <Shuffle className="mr-1.5 h-3.5 w-3.5" />
+              Random Concept
+            </Button>
+          </>
+        )}
       </div>
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
         <div className="space-y-4">
@@ -119,101 +144,51 @@ export function PassConceptBoard(props: any) {
           </div>
         </div>
         <div className="space-y-3 rounded-2xl border bg-white p-4 text-sm text-slate-600">
-          <div>
-            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Concept Family</div>
-            <Select value={passConceptFamilyFilter} onValueChange={(value: PassConceptFamilyFilter) => setPassConceptFamilyFilter(value)}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="max-h-80 overflow-y-auto">
-                <SelectItem value="2x2">2x2</SelectItem>
-                <SelectItem value="3x1">3x1</SelectItem>
-                <SelectItem value="all">All</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          {passConceptViewMode === "study" ? (
-            effectivePassConceptBoardKind === "2x2" ? (
-              <>
-                <div>
-                  <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">X Concept</div>
-                  <Select value={selectedFrontsideConceptId} onValueChange={setSelectedFrontsideConceptId}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="max-h-80 overflow-y-auto">
-                      {TWO_BY_TWO_CONCEPTS.map((concept) => (
-                        <SelectItem key={`front-${concept.id}`} value={concept.id}>
-                          X {concept.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Z Concept</div>
-                  <Select value={selectedBacksideConceptId} onValueChange={setSelectedBacksideConceptId}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="max-h-80 overflow-y-auto">
-                      {TWO_BY_TWO_CONCEPTS.map((concept) => (
-                        <SelectItem key={`back-${concept.id}`} value={concept.id}>
-                          Z {concept.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </>
-            ) : (
-              <div>
-                <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Trips Concept</div>
-                <Select value={selectedThreeByOneConceptId} onValueChange={setSelectedThreeByOneConceptId}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-80 overflow-y-auto">
-                    {THREE_BY_ONE_CONCEPTS.map((concept) => (
-                      <SelectItem key={`trips-${concept.id}`} value={concept.id}>
-                        {concept.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )
+          {passConceptViewMode === "quiz" ? (
+            <div>
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Concept Family</div>
+              {conceptFamilySelect}
+            </div>
           ) : null}
           {passConceptViewMode === "study" ? (
-            <>
-              {passConceptDefinition.cards.map((card: any) => (
-                <div key={`${card.label}-${card.name}`} className="rounded-xl border bg-slate-50 p-3">
-                  <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{card.label}</div>
-                  <div className="mt-1 text-lg font-semibold text-slate-900">{card.name}</div>
+            passConceptDefinition.cards.map((card: PassConceptCard) => {
+              const isTrips = effectivePassConceptBoardKind === "3x1";
+              const isX = card.label === "X Concept";
+              const selectedId = isTrips ? selectedThreeByOneConceptId : isX ? selectedFrontsideConceptId : selectedBacksideConceptId;
+              const setSelectedId = isTrips ? setSelectedThreeByOneConceptId : isX ? setSelectedFrontsideConceptId : setSelectedBacksideConceptId;
+              const concepts = isTrips ? THREE_BY_ONE_CONCEPTS : TWO_BY_TWO_CONCEPTS;
+              const prefix = isTrips ? "" : isX ? "X " : "Z ";
+              return (
+                <div key={card.label} className="rounded-xl border bg-slate-50 p-2.5">
+                  <Select value={selectedId} onValueChange={setSelectedId}>
+                    <SelectTrigger aria-label={card.label} className="h-auto min-h-8 border-0 bg-transparent px-0 py-0.5 text-base font-semibold text-slate-900 shadow-none">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-80 overflow-y-auto">
+                      {concepts.map((concept) => (
+                        <SelectItem key={concept.id} value={concept.id}>
+                          {prefix}{concept.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                   {card.assignments.length ? (
-                    <div className="mt-2 space-y-1 text-sm text-slate-700">
-                      {card.assignments.map((assignment: any) => (
+                    <div className="mt-1.5 space-y-0.5 text-xs text-slate-700">
+                      {card.assignments.map((assignment) => (
                         <div key={`${card.name}-${assignment.player}`}>
                           <span className="font-semibold">{assignment.player} {assignment.roleLabel}:</span> {assignment.route}
                         </div>
                       ))}
                     </div>
                   ) : (
-                    <div className="mt-2 text-sm text-slate-700">No tagged route on this side for the base board.</div>
+                    <div className="mt-1.5 text-xs text-slate-700">No tagged route on this side for the base board.</div>
                   )}
                   {card.detail ? (
-                    <div className="mt-2 text-xs text-slate-500">{card.detail}</div>
+                    <div className="mt-1.5 text-xs text-slate-500">{card.detail}</div>
                   ) : null}
                 </div>
-              ))}
-              <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
-                This is the base concept-board model we can now build future pass concepts off of.
-              </div>
-              <Button variant="outline" className="rounded-xl" onClick={nextCall}>
-                <Shuffle className="mr-2 h-4 w-4" />
-                Random Concept
-              </Button>
-            </>
+              );
+            })
           ) : (
             <>
               {passConceptQuizMode === "build" ? (
