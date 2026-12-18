@@ -140,6 +140,7 @@ export function PassConceptBoard(props: any) {
               subtleHashMarks
               losReferenceY={passConceptPreview.losY}
               flipOffense
+              letterSkillPlayers
             />
           </div>
         </div>

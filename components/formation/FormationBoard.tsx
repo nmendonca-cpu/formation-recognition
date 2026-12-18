@@ -555,6 +555,7 @@ export function FormationBoard(props: any) {
                     editableOffense={offenseBuildViewMode === "quiz"}
                     flipOffense
                     offenseShiftY={14}
+                    letterSkillPlayers
                     flipHorizontalPerspective
                     onMoveOffense={offenseBuildViewMode === "quiz" ? moveOffense : undefined}
                     incorrectOffenseIds={offenseBuildViewMode === "quiz" && showOffenseCheck ? offenseCheck.incorrectIds : []}
