@@ -126,7 +126,7 @@ export function AlignmentBoard(props: any) {
               </div>
               {showAlignmentCheck ? (
                 <div className="space-y-3">
-                  <div>Wrong defenders are highlighted in red. Dashed circles show answer-key spots.</div>
+                  <div>Wrong defenders are shown in red. Yellow letters show the correct alignments.</div>
                   {lastScoreSummary.alignment ? (
                     <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
                       <span className="font-semibold">Points earned:</span> {lastScoreSummary.alignment.awarded}
@@ -191,7 +191,7 @@ export function AlignmentBoard(props: any) {
             </div>
             <div>Study the answer-key alignment for this formation. Front: {frontMode}</div>
             <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
-              The blue defenders are already placed on their correct alignments for study mode.
+              The defenders are already placed on their correct alignments for study mode.
             </div>
           </div>
         )}

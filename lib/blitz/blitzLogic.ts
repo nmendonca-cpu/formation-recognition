@@ -416,7 +416,6 @@ export function isDeepCoverageBlitzPathway(pathwayId: BlitzPathwayId) {
 
 export function getBlitzPathwayStroke(pathwayId: BlitzPathwayId, layer?: BlitzPathwayLayer) {
   if (layer === "dl") return "#39ff88";
-  if (isDeepCoverageBlitzPathway(pathwayId)) return "#a855f7";
   if (isCoverageBlitzPathway(pathwayId)) return "#f4cf63";
   return "#ef4444";
 }
@@ -528,6 +527,18 @@ export function getBlitzCoverageHashX(offensePlayers: PlayerDot[], side: Side) {
   if (Math.abs(originX - getBlitzHash("right")) < 1.5) return side === "right" ? 82 : getBlitzHash("left");
   if (Math.abs(originX - getBlitzHash("left")) < 1.5) return side === "left" ? 18 : getBlitzHash("right");
   return getHash(side, true);
+}
+
+// Field landmarks as the training field draws them (app/page.tsx): numbers at 12/88,
+// hashes at 20/80 on a MOF board and at getBlitzHash() when the ball is on a hash.
+const BLITZ_FIELD_NUMBERS_X = { left: 12, right: 88 } as const;
+const BLITZ_FIELD_WIDE_HASH_X = { left: 20, right: 80 } as const;
+
+export function getBlitzDeepThirdX(offensePlayers: PlayerDot[], side: Side) {
+  const originX = getBlitzOriginX(offensePlayers);
+  const ballOnHash = Math.abs(originX - getBlitzHash("left")) < 1.5 || Math.abs(originX - getBlitzHash("right")) < 1.5;
+  const hashX = ballOnHash ? getBlitzHash(side) : BLITZ_FIELD_WIDE_HASH_X[side];
+  return getMidpoint(hashX, BLITZ_FIELD_NUMBERS_X[side]);
 }
 
 export function getBlitzCurlFlatTargetX(offensePlayers: PlayerDot[], side: Side, passStrength: Side) {
@@ -863,11 +874,11 @@ export function buildBlitzPathwayOverlay({
   } else if (pathwayId === "deep_half_right") {
     path = makeCoveragePath(getBlitzRelativeX(offensePlayers, 70), 88);
   } else if (pathwayId === "match_third_left" || pathwayId === "deep_area_third_left" || pathwayId === "deep_third_left") {
-    path = makeCoveragePath(getBlitzRelativeX(offensePlayers, 20), 88);
+    path = makeCoveragePath(getBlitzDeepThirdX(offensePlayers, "left"), 88);
   } else if (pathwayId === "deep_third_middle") {
     path = makeCoveragePath(originX, 88);
   } else if (pathwayId === "match_third_right" || pathwayId === "deep_area_third_right" || pathwayId === "deep_third_right") {
-    path = makeCoveragePath(getBlitzRelativeX(offensePlayers, 80), 88);
+    path = makeCoveragePath(getBlitzDeepThirdX(offensePlayers, "right"), 88);
   } else {
     const fallbackX = getBlitzRelativeX(offensePlayers, 80);
     path = [

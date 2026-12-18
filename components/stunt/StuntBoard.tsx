@@ -363,13 +363,36 @@ function StuntField({
 
       {players.map((player) => {
         const isDl = player.group === "dl";
+        if (isDl) {
+          // Defenders are drawn playbook style, matching the other defense modes:
+          // a bare white letter with a navy outline.
+          return (
+            <text
+              key={player.id}
+              x={player.x}
+              y={player.y + 1.8}
+              textAnchor="middle"
+              fill="white"
+              stroke="#1e3a8a"
+              strokeWidth="0.9"
+              strokeLinejoin="round"
+              paintOrder="stroke"
+              fontSize="5.2"
+              fontStyle="italic"
+              fontWeight="900"
+              style={{ filter: "drop-shadow(0 0.3px 0.3px rgba(0,0,0,0.45))" }}
+            >
+              {player.label}
+            </text>
+          );
+        }
         return (
           <g key={player.id}>
             <circle
               cx={player.x}
               cy={player.y}
               r={5.2}
-              fill={isDl ? "#147fc0" : "#f15a24"}
+              fill="#f15a24"
               stroke="rgba(255,255,255,0.45)"
               strokeWidth="0.35"
             />
