@@ -7,7 +7,45 @@ import { Select, SelectContent, SelectDivider, SelectGroup, SelectItem, SelectLa
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CheckCircle2, Shuffle, XCircle } from "lucide-react";
-import { FIELD_LABELS, baseLine, type Side } from "@/lib/formation/formationLogic";
+import { FIELD_LABELS, LOS_Y, baseLine, type Side } from "@/lib/formation/formationLogic";
+
+// The defensive Formation Trainer shows offense only, so it has room to spare: it centers the
+// formation on the field, uses bigger player circles, and spreads the players out so they don't touch.
+// Across: the middle of the formation (line, backs, tight ends) spreads the most; players out by
+// the sidelines move out only a little so they stay on the field.
+// Deep: the backfield's distance from the line of scrimmage is stretched.
+const CENTERED_FORMATION_INNER_WIDTH = 20;
+const CENTERED_FORMATION_INNER_SPREAD = 1.5;
+const CENTERED_FORMATION_OUTER_EDGE = 42;
+const CENTERED_FORMATION_OUTER_EDGE_SPREAD = 44;
+const CENTERED_FORMATION_DEPTH_SPREAD = 1.6;
+
+function spreadFormationX(x: number) {
+  const offset = x - 50;
+  const distance = Math.abs(offset);
+  const innerEdge = CENTERED_FORMATION_INNER_WIDTH * CENTERED_FORMATION_INNER_SPREAD;
+  const outerScale = (CENTERED_FORMATION_OUTER_EDGE_SPREAD - innerEdge) / (CENTERED_FORMATION_OUTER_EDGE - CENTERED_FORMATION_INNER_WIDTH);
+  const spread = distance <= CENTERED_FORMATION_INNER_WIDTH
+    ? distance * CENTERED_FORMATION_INNER_SPREAD
+    : innerEdge + (distance - CENTERED_FORMATION_INNER_WIDTH) * outerScale;
+  return 50 + Math.sign(offset) * Math.min(spread, 46);
+}
+
+function getCenteredFormationField(players: { x: number; y: number }[]) {
+  // Offense sits above the line of scrimmage (smaller y is deeper in the backfield).
+  const spreadPlayers = players.map((player) => ({
+    ...player,
+    x: spreadFormationX(player.x),
+    y: LOS_Y + (player.y - LOS_Y) * CENTERED_FORMATION_DEPTH_SPREAD,
+  }));
+  const ys = spreadPlayers.map((player) => player.y);
+  const shiftY = ys.length ? 50 - (Math.min(...ys) + Math.max(...ys)) / 2 : 0;
+  return {
+    offensePlayers: spreadPlayers.map((player) => ({ ...player, y: player.y + shiftY })),
+    losReferenceY: LOS_Y + shiftY,
+    largeOffense: true,
+  };
+}
 
 type FrontMode = "4-3" | "4-4";
 type AlignmentViewMode = "study" | "quiz";
@@ -106,7 +144,7 @@ export function FormationBoard(props: any) {
               <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
                 <div className="space-y-4">
                   <TrainingField
-                    offensePlayers={displayFormation.players}
+                    {...getCenteredFormationField(displayFormation.players)}
                     overlayLabel={`${displayFormation.playbook} • ${displayFormation.family} • ${displayFormation.personnel}P • Run ${FIELD_LABELS[displayFormation.runStrength]} • Pass ${FIELD_LABELS[displayFormation.passStrength]}`}
                   />
                   <div className="grid gap-3 md:grid-cols-5">
@@ -187,7 +225,7 @@ export function FormationBoard(props: any) {
                 ) : (
                   <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
                     <div className="space-y-4">
-                      <TrainingField offensePlayers={displayFormation.players} />
+                      <TrainingField {...getCenteredFormationField(displayFormation.players)} />
                       <div className="rounded-2xl border-2 border-slate-300 bg-white p-5 shadow-sm">
                         <div className="mb-4 text-base font-bold text-slate-800">Your Answers</div>
                         <div className="grid gap-4 md:grid-cols-3">

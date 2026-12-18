@@ -363,6 +363,31 @@ function Circle({ player, sublabel, color = "bg-orange-600", text = "text-white"
   );
 }
 
+// Defenders are drawn playbook style: a bare position letter, white with a navy outline.
+// Wrong answers turn the letter red. The 40px box keeps the click and drag target the old circle size.
+function DefenseLetter({ player, sublabel, incorrect = false, className = "" }: {
+  player: PlayerDot;
+  sublabel?: string;
+  incorrect?: boolean;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`absolute flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center ${className}`}
+      style={{ left: `${player.x}%`, top: `${player.y}%` }}
+    >
+      <span
+        className={`whitespace-nowrap text-[23px] font-black italic leading-none tracking-tight [-webkit-text-stroke:4px_#1e3a8a] [paint-order:stroke_fill] [filter:drop-shadow(0_2px_2px_rgba(0,0,0,0.45))] ${incorrect ? "text-red-500" : "text-white"}`}
+      >
+        {player.id}
+      </span>
+      {sublabel ? (
+        <span className="mt-0.5 max-w-[7ch] truncate rounded bg-blue-900/85 px-1 text-[9px] font-bold leading-tight text-white">{sublabel}</span>
+      ) : null}
+    </div>
+  );
+}
+
 function AvatarBadge({
   name,
   avatarUrl,
@@ -430,6 +455,7 @@ function TrainingField({
   editableDefense = false,
   offenseGhostOffset = 0,
   dimOffenseOnAnswers = false,
+  largeOffense = false,
   offenseFeedbackMode,
   lockedOffenseIds = FIXED_OL_IDS as unknown as string[],
   onMoveOffense,
@@ -472,6 +498,7 @@ function TrainingField({
   editableDefense?: boolean;
   offenseGhostOffset?: number;
   dimOffenseOnAnswers?: boolean;
+  largeOffense?: boolean;
   offenseFeedbackMode?: "building" | "checked";
   lockedOffenseIds?: string[];
   onMoveOffense?: (id: string, x: number, y: number) => void;
@@ -901,7 +928,8 @@ function TrainingField({
             setDrag({ id: p.id, type: "defense_ghost" });
           }}
         >
-          <div className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-sky-200 border-dashed bg-sky-200/10 text-[10px] font-bold text-black">{p.id}</div>
+          {/* Answer ghost: the correct spot, as a yellow defender letter. Wrong placements stay red. */}
+          <div className="flex h-10 w-10 items-center justify-center whitespace-nowrap text-[23px] font-black italic tracking-tight text-yellow-300 [-webkit-text-stroke:4px_#1e3a8a] [paint-order:stroke_fill] [filter:drop-shadow(0_2px_2px_rgba(0,0,0,0.45))]">{p.id}</div>
         </div>
       ))}
       {offensePlayers.map((p) => {
@@ -928,13 +956,12 @@ function TrainingField({
               player={{ ...p, x: maybeFlipX(p.x, flipHorizontalPerspective), y: maybeFlipY(p.y, flipOffense) }}
               color={color}
               border={incorrect ? "border-red-300" : undefined}
-              className={`${canDrag ? "cursor-grab active:cursor-grabbing" : ""} ${checkedPlayer && incorrect ? "ring-2 ring-red-300" : ""}`}
+              className={`${largeOffense ? "!h-12 !w-12 !text-[13px]" : ""} ${canDrag ? "cursor-grab active:cursor-grabbing" : ""} ${checkedPlayer && incorrect ? "ring-2 ring-red-300" : ""}`}
             />
           </div>
         );
       })}
       {defensePlayers.map((p) => {
-        const showingAnswers = defenseGhosts.length > 0;
         return (
           <div
             key={p.id}
@@ -953,12 +980,10 @@ function TrainingField({
               setDrag({ id: p.id, type: "defense" });
             }}
           >
-            <Circle
-              player={p}
+            <DefenseLetter
               sublabel={defenseSublabels?.[p.id]}
-              color={incorrectDefenseIds.includes(p.id) ? "bg-red-500" : "bg-sky-600"}
-              text={showingAnswers ? "text-black" : "text-white"}
-              border={incorrectDefenseIds.includes(p.id) ? "border-red-300" : "border-sky-200/40"}
+              player={p}
+              incorrect={incorrectDefenseIds.includes(p.id)}
               className={editableDefense ? "cursor-grab active:cursor-grabbing" : onDefenseClick ? "cursor-pointer" : ""}
             />
           </div>
