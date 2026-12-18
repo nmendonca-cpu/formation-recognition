@@ -70,7 +70,7 @@ type BlitzQuizAnswerLabel =
   | "MOF"
   | "Deep Half Str"
   | "Deep Half Wk"
-  | "Tampa Pole"
+  | "MRT"
   | "Eyes"
   | "Str Eyes"
   | "Wk Eyes"
@@ -136,9 +136,10 @@ type BlitzBoardProps = {
 const BLITZ_BOARDS_STORAGE_KEY = "formation-recognition-blitz-boards-v1";
 const ADMIN_ONLY_BLITZ_FAMILIES = new Set<BlitzCallFamilyId>(["carr", "allen"]);
 const isPublicBlitzFamily = (familyId: BlitzCallFamilyId) => !ADMIN_ONLY_BLITZ_FAMILIES.has(familyId);
-const BLITZ_QUIZ_DL_OPTIONS: BlitzQuizAnswerLabel[] = ["Step", "Gap", "C-Read", "Stick", "COP", "Drop Hook", "Drop C/F"];
-const BLITZ_QUIZ_LB_OPTIONS: BlitzQuizAnswerLabel[] = ["Str Hook", "Wk Hook", "3 Up", "Str C/F", "Wk C/F", "Hole", "Wall Flat Str", "Wall Flat Wk", "Str Eyes", "Wk Eyes", "Edge Blitz", "A Gap Blitz", "B Gap Blitz", "C-Read Blitz"];
-const BLITZ_QUIZ_DB_OPTIONS: BlitzQuizAnswerLabel[] = ["Str C/F", "Wk C/F", "MCD", "Wall Flat Str", "Wall Flat Wk", "Match 1/3", "Deep 1/3", "MOF", "Deep Half Str", "Deep Half Wk", "Tampa Pole", "3 Up", "Eyes", "Str Eyes", "Wk Eyes", "Eyes 1/3", "Eyes MOF", "Edge Blitz", "B Gap Blitz"];
+const BLITZ_QUIZ_DE_OPTIONS: BlitzQuizAnswerLabel[] = ["Drop C/F", "Drop Hook", "COP", "Stick"];
+const BLITZ_QUIZ_IDL_OPTIONS: BlitzQuizAnswerLabel[] = [...BLITZ_QUIZ_DE_OPTIONS, "C-Read", "Step", "Gap"];
+// LBs and DBs share every non-DL option.
+const BLITZ_QUIZ_BACK_SEVEN_OPTIONS: BlitzQuizAnswerLabel[] = ["Str Hook", "Wk Hook", "3 Up", "Str C/F", "Wk C/F", "Hole", "MCD", "Wall Flat Str", "Wall Flat Wk", "Match 1/3", "Deep 1/3", "MOF", "Deep Half Str", "Deep Half Wk", "MRT", "Eyes", "Str Eyes", "Wk Eyes", "Eyes 1/3", "Eyes MOF", "Edge Blitz", "A Gap Blitz", "B Gap Blitz", "C-Read Blitz"];
 
 export function BlitzBoard({
   isAdmin = false,
@@ -377,9 +378,9 @@ export function BlitzBoard({
     const withoutPlainCf = (options: BlitzQuizAnswerLabel[]) => (
       hidePlainCf ? options.filter((option) => option !== "Str C/F" && option !== "Wk C/F") : options
     );
-    if (["SDE", "WDE", "N", "T"].includes(defenderId)) return BLITZ_QUIZ_DL_OPTIONS;
-    if (["M", "W"].includes(defenderId)) return withoutPlainCf(BLITZ_QUIZ_LB_OPTIONS);
-    return withoutPlainCf(BLITZ_QUIZ_DB_OPTIONS);
+    if (["SDE", "WDE"].includes(defenderId)) return BLITZ_QUIZ_DE_OPTIONS;
+    if (["N", "T"].includes(defenderId)) return BLITZ_QUIZ_IDL_OPTIONS;
+    return withoutPlainCf(BLITZ_QUIZ_BACK_SEVEN_OPTIONS);
   };
 
   const isBlitzQuizAnswerValidForDefender = (defenderId: string, answer: BlitzQuizAnswerLabel | "") => (
@@ -445,7 +446,7 @@ export function BlitzBoard({
       MOF: "mof",
       "Deep Half Str": getSidePathway(strongDeepHalf, weakDeepHalf, "strong"),
       "Deep Half Wk": getSidePathway(strongDeepHalf, weakDeepHalf, "weak"),
-      "Tampa Pole": "tampa_pole",
+      "MRT": "tampa_pole",
       Eyes: "eyes",
       "Str Eyes": "strong_eyes",
       "Wk Eyes": "weak_eyes",
@@ -489,7 +490,7 @@ export function BlitzBoard({
     if (meta.pathwayId === "c_read_blitz") return "C-Read Blitz";
     if (meta.pathwayId === "mof") return "MOF";
     if (meta.pathwayId === "deep_third_middle") return ["FS", "BS"].includes(meta.defenderId) ? "Eyes MOF" : "MOF";
-    if (meta.pathwayId === "tampa_pole") return "Tampa Pole";
+    if (meta.pathwayId === "tampa_pole") return "MRT";
     if (meta.pathwayId === "eyes") return "Eyes";
     if (meta.pathwayId === "strong_eyes") return "Str Eyes";
     if (meta.pathwayId === "weak_eyes") return "Wk Eyes";
