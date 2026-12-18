@@ -10,11 +10,13 @@
 - Newton → Fields behavior only vs detached #3 in 3x1.
 - FS `MOF` path always points to board bottom.
 - Hash boundary `C/F`: near numbers, discussed depth.
+- For QB-name calls, the dropping DE takes Curl/Flat on the boundary when the ball is on a hash, or away from pass strength against 3x1. He takes hook otherwise. The LB or DB he displaces bumps inside.
+- Ni, BS, and off-center FS keep Curl/Flat, MCD, and Wall Flat on their aligned side of the ball. A centered FS uses the existing coverage side. A corner with MCD underneath plays the match third on that side.
 - Cover 2 flat landmarks wider than Cover 3 `C/F`; keep distinct.
 - Brady: boundary B-gap. Fitz: mirror, field B-gap. Blitz-side DE COP rush.
 - Bradshaw: BS blitz, SDE drop, Mike weak hook, Will C/F.
 - Carr `4-3`: CB blitz; BS takes his deep third; FS MOF; others normal.
-- Carr `4-4` → auto `Carr Bounce`: weak Cover 2 rotation. FS boundary half, FC field half, Ni field flat, Mike Tampa pole, Will weak hook, BS weak flat, DE strong hook.
+- Carr `4-4` → auto `Carr Bounce`: weak Cover 2 rotation. FS boundary half, FC field half, Ni field flat, Mike Tampa pole, Will weak hook, BS weak flat. The DE uses the QB-name drop rule.
 - Allen: ILB on `3T` side = C-Read, path straight at center. Nose → near B gap. Non-drop DE COP rush.
 - NOLA: Will blitzes boundary edge; Mike weak A.
 - Oakland: Carr coverage; Will weak A.
