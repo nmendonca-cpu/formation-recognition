@@ -16,7 +16,7 @@
 - Brady: boundary B-gap. Fitz: mirror, field B-gap. Blitz-side DE COP rush.
 - Bradshaw: BS blitz, SDE drop, Mike weak hook, Will C/F.
 - Carr `4-3`: CB blitz; BS takes his deep third; FS MOF; others normal.
-- Carr `4-4` → auto `Carr Bounce`: weak Cover 2 rotation. FS boundary half, FC field half, Ni field flat, Mike Tampa pole, Will weak hook, BS weak flat. The DE uses the QB-name drop rule.
+- Carr `4-4` → auto `Carr Bounce`: weak Cover 2 rotation. FS boundary half, FC field half, Ni field flat, Mike MRT, Will weak hook, BS weak flat. The DE uses the QB-name drop rule.
 - Allen: ILB on `3T` side = C-Read, path straight at center. Nose → near B gap. Non-drop DE COP rush.
 - NOLA: Will blitzes boundary edge; Mike weak A.
 - Oakland: Carr coverage; Will weak A.
