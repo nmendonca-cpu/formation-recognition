@@ -1,6 +1,7 @@
 "use client";
 
 import { type PointerEvent, useMemo, useRef, useState } from "react";
+import { FIXED_OL_IDS } from "@/lib/formation/formationLogic";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -203,17 +204,44 @@ function RunGameField({
               onSelectBlocker(player.id as RunGameBlockerId);
             }}
           >
-            <circle
-              cx={player.x}
-              cy={player.y}
-              r={4.2}
-              fill={player.group === "offense" ? (isIncorrect ? "#ef4444" : "#f15a24") : "#147fc0"}
-              stroke="rgba(255,255,255,0.42)"
-              strokeWidth="0.35"
-            />
-            <text x={player.x} y={player.y + 1.1} textAnchor="middle" fill="white" fontSize="2.6" fontWeight="900">
-              {player.label}
-            </text>
+            {player.group === "offense" && !FIXED_OL_IDS.includes(player.id as (typeof FIXED_OL_IDS)[number]) ? (
+              // Offensive skill players are drawn playbook style: a white letter with a navy outline. The OL are navy
+              // circles and the defenders orange circles, so the two sides stay easy to tell apart.
+              <>
+                {/* Invisible circle keeps the old click target. */}
+                <circle cx={player.x} cy={player.y} r={4.2} fill="transparent" />
+                <text
+                  x={player.x}
+                  y={player.y + 1.6}
+                  textAnchor="middle"
+                  fill={isIncorrect ? "#ef4444" : "white"}
+                  stroke="#1e3a8a"
+                  strokeWidth="0.8"
+                  strokeLinejoin="round"
+                  paintOrder="stroke"
+                  fontSize="4.6"
+                  fontStyle="italic"
+                  fontWeight="900"
+                  style={{ filter: "drop-shadow(0 0.3px 0.3px rgba(0,0,0,0.45))" }}
+                >
+                  {player.label}
+                </text>
+              </>
+            ) : (
+              <>
+                <circle
+                  cx={player.x}
+                  cy={player.y}
+                  r={4.2}
+                  fill={player.group === "offense" ? (isIncorrect ? "#ef4444" : "#1e3a8a") : "#f15a24"}
+                  stroke="rgba(255,255,255,0.42)"
+                  strokeWidth="0.35"
+                />
+                <text x={player.x} y={player.y + 1.1} textAnchor="middle" fill="white" fontSize="2.6" fontWeight="900">
+                  {player.label}
+                </text>
+              </>
+            )}
           </g>
         );
       })}

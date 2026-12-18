@@ -363,12 +363,25 @@ function Circle({ player, sublabel, color = "bg-orange-600", text = "text-white"
   );
 }
 
-// Defenders are drawn playbook style: a bare position letter, white with a navy outline.
-// Wrong answers turn the letter red. The 40px box keeps the click and drag target the old circle size.
-function DefenseLetter({ player, sublabel, incorrect = false, className = "" }: {
+// Players are drawn playbook style: a bare position letter with a colored outline.
+// Defenders and offensive skill players (in offense modes) use a navy outline. The letter fill is white,
+// or red/green/yellow for quiz feedback. The 40px box keeps the click and drag target the old circle size.
+const PLAYER_LETTER_OUTLINE = {
+  navy: "[-webkit-text-stroke:4px_#1e3a8a]",
+} as const;
+
+const PLAYER_LETTER_FILL = {
+  white: "text-white",
+  red: "text-red-500",
+  green: "text-green-400",
+  yellow: "text-yellow-300",
+} as const;
+
+function PlayerLetter({ player, sublabel, outline = "navy", fill = "white", className = "" }: {
   player: PlayerDot;
   sublabel?: string;
-  incorrect?: boolean;
+  outline?: keyof typeof PLAYER_LETTER_OUTLINE;
+  fill?: keyof typeof PLAYER_LETTER_FILL;
   className?: string;
 }) {
   return (
@@ -377,7 +390,7 @@ function DefenseLetter({ player, sublabel, incorrect = false, className = "" }: 
       style={{ left: `${player.x}%`, top: `${player.y}%` }}
     >
       <span
-        className={`whitespace-nowrap text-[23px] font-black italic leading-none tracking-tight [-webkit-text-stroke:4px_#1e3a8a] [paint-order:stroke_fill] [filter:drop-shadow(0_2px_2px_rgba(0,0,0,0.45))] ${incorrect ? "text-red-500" : "text-white"}`}
+        className={`whitespace-nowrap text-[23px] font-black italic leading-none tracking-tight ${PLAYER_LETTER_OUTLINE[outline]} [paint-order:stroke_fill] [filter:drop-shadow(0_2px_2px_rgba(0,0,0,0.45))] ${PLAYER_LETTER_FILL[fill]}`}
       >
         {player.id}
       </span>
@@ -456,6 +469,7 @@ function TrainingField({
   offenseGhostOffset = 0,
   dimOffenseOnAnswers = false,
   largeOffense = false,
+  letterSkillPlayers = false,
   offenseFeedbackMode,
   lockedOffenseIds = FIXED_OL_IDS as unknown as string[],
   onMoveOffense,
@@ -499,6 +513,7 @@ function TrainingField({
   offenseGhostOffset?: number;
   dimOffenseOnAnswers?: boolean;
   largeOffense?: boolean;
+  letterSkillPlayers?: boolean;
   offenseFeedbackMode?: "building" | "checked";
   lockedOffenseIds?: string[];
   onMoveOffense?: (id: string, x: number, y: number) => void;
@@ -905,6 +920,19 @@ function TrainingField({
 
       {visibleOffenseGhosts.map((p) => {
         const x = maybeFlipX(p.x, flipHorizontalPerspective);
+        const ghostX = showOffenseFeedback ? x : clamp(x + offenseGhostOffset, 2, 98);
+        if (letterSkillPlayers && !isFixedOffense(p.id)) {
+          // Answer ghost for a skill player: yellow letter on the correct spot once checked.
+          return (
+            <PlayerLetter
+              key={`og-${p.id}`}
+              player={{ ...p, x: ghostX, y: maybeFlipY(p.y, flipOffense) }}
+              outline="navy"
+              fill={showOffenseFeedback ? "yellow" : "white"}
+              className={`pointer-events-none z-10 ${showOffenseFeedback ? "" : "opacity-60"}`}
+            />
+          );
+        }
         return (
           <div
             key={`og-${p.id}`}
@@ -938,7 +966,7 @@ function TrainingField({
         const incorrect = (!offenseFeedbackMode || checkedPlayer) && incorrectOffenseIds.includes(p.id);
         const canDrag = editableOffense && !lockedOffenseIds.includes(p.id);
         const opacity = offenseFeedbackMode ? (fixedLineman ? 0.4 : 1) : (dimOffenseOnAnswers ? 0.35 : 1);
-        const color = checkedPlayer ? (incorrect ? "bg-red-600" : "bg-green-700") : (incorrect ? "bg-red-500" : undefined);
+        const color = checkedPlayer ? (incorrect ? "bg-red-600" : "bg-green-700") : (incorrect ? "bg-red-500" : letterSkillPlayers ? "bg-blue-900" : undefined);
         return (
           <div
             style={{ opacity }}
@@ -952,12 +980,22 @@ function TrainingField({
               setDrag({ id: p.id, type: "offense" });
             }}
           >
-            <Circle
-              player={{ ...p, x: maybeFlipX(p.x, flipHorizontalPerspective), y: maybeFlipY(p.y, flipOffense) }}
-              color={color}
-              border={incorrect ? "border-red-300" : undefined}
-              className={`${largeOffense ? "!h-12 !w-12 !text-[13px]" : ""} ${canDrag ? "cursor-grab active:cursor-grabbing" : ""} ${checkedPlayer && incorrect ? "ring-2 ring-red-300" : ""}`}
-            />
+            {letterSkillPlayers && !fixedLineman ? (
+              // Skill players are drawn as letters; the OL stay circles.
+              <PlayerLetter
+                player={{ ...p, x: maybeFlipX(p.x, flipHorizontalPerspective), y: maybeFlipY(p.y, flipOffense) }}
+                outline="navy"
+                fill={incorrect ? "red" : checkedPlayer ? "green" : "white"}
+                className={canDrag ? "cursor-grab active:cursor-grabbing" : ""}
+              />
+            ) : (
+              <Circle
+                player={{ ...p, x: maybeFlipX(p.x, flipHorizontalPerspective), y: maybeFlipY(p.y, flipOffense) }}
+                color={color}
+                border={incorrect ? "border-red-300" : undefined}
+                className={`${largeOffense ? "!h-12 !w-12 !text-[13px]" : ""} ${canDrag ? "cursor-grab active:cursor-grabbing" : ""} ${checkedPlayer && incorrect ? "ring-2 ring-red-300" : ""}`}
+              />
+            )}
           </div>
         );
       })}
@@ -980,10 +1018,10 @@ function TrainingField({
               setDrag({ id: p.id, type: "defense" });
             }}
           >
-            <DefenseLetter
+            <PlayerLetter
               sublabel={defenseSublabels?.[p.id]}
               player={p}
-              incorrect={incorrectDefenseIds.includes(p.id)}
+              fill={incorrectDefenseIds.includes(p.id) ? "red" : "white"}
               className={editableDefense ? "cursor-grab active:cursor-grabbing" : onDefenseClick ? "cursor-pointer" : ""}
             />
           </div>
