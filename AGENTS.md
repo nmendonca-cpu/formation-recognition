@@ -35,5 +35,6 @@ Other: `app/page.tsx` = shell, mode switching, auth/admin gates, shared scoring.
 
 ## Git
 - Work on a `claude/<task>` branch (reuse it for follow-ups). Never commit to `main`.
-- Run tsc, stage only task files, check diff for secrets, commit, push.
+- Local check first: after edits + checks, make sure the local dev server is running (`npm.cmd run dev`, http://localhost:3000) and tell the user what to check there in their own browser. Don't use the built-in browser. Don't commit or push until the user OKs it.
+- Then: stage only task files, check diff for secrets, commit, push.
 - When the user says "ship": merge main into the branch, tsc + build, open a PR to main, merge it, delete the branch. Otherwise don't merge. Report branch, commit, check result.
