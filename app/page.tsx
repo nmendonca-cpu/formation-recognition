@@ -1689,6 +1689,9 @@ export default function FormationRecognitionWorkingApp() {
   const [selectedAppSection, setAppSection] = useState<AppSection>("offense");
   const [selectedLeaderboardSection, setSelectedLeaderboardSection] = useState<LeaderboardSection>("defense");
   const [selectedLeaderboardMode, setSelectedLeaderboardMode] = useState<LeaderboardMode>("quiz");
+  // "current" is the live board; any other value is an archived season label (see supabase/season_reset.sql).
+  const [leaderboardSeason, setLeaderboardSeason] = useState<string>("current");
+  const [archivedSeasons, setArchivedSeasons] = useState<string[]>([]);
   const [passConceptFamilyFilter, setPassConceptFamilyFilter] = useState<PassConceptFamilyFilter>("2x2");
   const [passConceptBoardKind, setPassConceptBoardKind] = useState<PassConceptBoardKind>("2x2");
   const [selectedFrontsideConceptId, setSelectedFrontsideConceptId] = useState<string>("spartan");
@@ -2210,6 +2213,78 @@ const existingStats =
       }
 
       const supabase = createClient();
+
+      if (leaderboardSeason !== "current") {
+        // Past season: the archive keeps each player's team code from when the season closed.
+        const { data: archivedRows, error: archiveError } = await supabase
+          .from("mode_scores_archive")
+          .select("user_id, mode, points, attempts, correct, best_time_ms")
+          .eq("season", leaderboardSeason)
+          .eq("school", currentUser.teamCode);
+        if (archiveError) {
+          console.error("Failed to load archived leaderboard", archiveError);
+          setLeaderboardEntries([]);
+          return;
+        }
+        const archivedUserIds = Array.from(new Set((archivedRows ?? []).map((row) => row.user_id)));
+        if (!archivedUserIds.length) {
+          setLeaderboardEntries([]);
+          return;
+        }
+        let { data: archivedProfiles, error: archivedProfilesError } = await supabase
+          .from("profiles")
+          .select("id, display_name, avatar_url, email")
+          .in("id", archivedUserIds);
+        if (archivedProfilesError?.code === "PGRST204" || archivedProfilesError?.message?.includes("email")) {
+          const fallbackProfiles = await supabase
+            .from("profiles")
+            .select("id, display_name, avatar_url")
+            .in("id", archivedUserIds);
+          archivedProfiles = fallbackProfiles.data as typeof archivedProfiles;
+          archivedProfilesError = fallbackProfiles.error;
+        }
+        if (archivedProfilesError) {
+          console.error("Failed to load archived leaderboard profiles", archivedProfilesError);
+          return;
+        }
+        const archivedStats = new Map<string, UserStats>();
+        for (const row of archivedRows ?? []) {
+          if (row.mode !== "quiz" && row.mode !== "offense_build" && row.mode !== "alignment" && row.mode !== "film" && row.mode !== "concept" && row.mode !== "blitz" && row.mode !== "stunt") {
+            continue;
+          }
+          const stats = archivedStats.get(row.user_id) ?? emptyStats();
+          stats[row.mode] = {
+            points: row.points ?? 0,
+            attempts: row.attempts ?? 0,
+            correct: row.correct ?? 0,
+            bestTimeMs: row.best_time_ms ?? null,
+          };
+          archivedStats.set(row.user_id, stats);
+        }
+        setLeaderboardEntries((archivedProfiles ?? []).map((profile) => {
+          const stats = archivedStats.get(profile.id) ?? emptyStats();
+          stats.totalPoints =
+            stats.quiz.points +
+            stats.offense_build.points +
+            stats.alignment.points +
+            stats.film.points +
+            stats.concept.points +
+            stats.blitz.points +
+            stats.stunt.points;
+          const email = (profile as { email?: string | null }).email ?? null;
+          return {
+            id: profile.id,
+            name: profile.display_name || "User",
+            teamCode: currentUser.teamCode,
+            avatarUrl: profile.avatar_url ?? null,
+            email,
+            isAdmin: ADMIN_EMAILS.includes((email ?? "").toLowerCase()),
+            stats,
+          };
+        }));
+        return;
+      }
+
       let teamProfiles: Array<{
         id: string;
         display_name: string | null;
@@ -2307,6 +2382,28 @@ const existingStats =
     };
 
     void loadLeaderboard();
+  }, [currentUser?.teamCode, leaderboardSeason]);
+
+  useEffect(() => {
+    // Seasons this team has in the archive, newest first. Missing table (not set up yet) means none.
+    const loadArchivedSeasons = async () => {
+      if (!currentUser?.teamCode) {
+        setArchivedSeasons([]);
+        return;
+      }
+      const supabase = createClient();
+      const { data, error } = await supabase
+        .from("mode_scores_archive")
+        .select("season")
+        .eq("school", currentUser.teamCode);
+      if (error) {
+        setArchivedSeasons([]);
+        return;
+      }
+      const seasons = Array.from(new Set((data ?? []).map((row) => row.season as string))).sort().reverse();
+      setArchivedSeasons(seasons);
+    };
+    void loadArchivedSeasons();
   }, [currentUser?.teamCode]);
 
   useEffect(() => {
@@ -2410,6 +2507,8 @@ const existingStats =
   useEffect(() => {
     if (!currentUser) return;
     if (currentUser.id === DEMO_USER_ID) return;
+    // Live score changes only belong on the current season's board.
+    if (leaderboardSeason !== "current") return;
 
     setLeaderboardEntries((prev) => {
       const existing = prev.find((entry) => entry.id === currentUser.id);
@@ -2429,7 +2528,7 @@ const existingStats =
 
       return prev.map((entry) => (entry.id === currentUser.id ? nextEntry : entry));
     });
-  }, [currentUser]);
+  }, [currentUser, leaderboardSeason]);
 
   useEffect(() => {
     setScoredAttemptKeys(new Set());
@@ -4684,6 +4783,21 @@ const existingStats =
       </CardHeader>
       <CardContent className="bg-[#2f5b43]">
           <div className="space-y-6 p-1">
+            {archivedSeasons.length ? (
+              // Season picker: the live board plus every archived season for this team.
+              <div className="mx-auto flex max-w-[540px] flex-wrap justify-center gap-2">
+                {["current", ...archivedSeasons].map((season) => (
+                  <Button
+                    key={season}
+                    variant={leaderboardSeason === season ? "default" : "outline"}
+                    className={`h-8 rounded-lg px-3 text-[11px] ${leaderboardSeason === season ? "" : "bg-white/95 text-slate-950 hover:bg-white"}`}
+                    onClick={() => setLeaderboardSeason(season)}
+                  >
+                    {season === "current" ? "This Season" : season}
+                  </Button>
+                ))}
+              </div>
+            ) : null}
             {currentUser?.isAdmin ? (
               <div className="mx-auto flex max-w-[540px] justify-center">
                 <Button
