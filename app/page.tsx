@@ -401,6 +401,126 @@ function PlayerLetter({ player, sublabel, outline = "navy", fill = "white", clas
   );
 }
 
+// Route line style. "current" is the original look (lines drawn in the stretched 0-100 field space).
+// The others draw in real pixels so line width, arrowheads and end dots stay even. "bold" (Bold + outline)
+// is the chosen look; the other styles are kept so it can be switched back by changing ROUTE_LINE_STYLE.
+type RouteLineStyle = "current" | "rounded" | "smooth" | "bold" | "playbook";
+const ROUTE_LINE_STYLE: RouteLineStyle = "bold";
+
+type PixelPoint = { x: number; y: number };
+
+// Rounds every corner except the ones listed in sharpCorners (route breaks that must stay hard cuts).
+function pathWithRoundedCorners(points: PixelPoint[], radius: number, sharpCorners: number[] = []) {
+  if (points.length < 3) return `M${points.map((p) => `${p.x},${p.y}`).join(" L")}`;
+  let d = `M${points[0].x},${points[0].y}`;
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const prev = points[i - 1];
+    const corner = points[i];
+    const next = points[i + 1];
+    const inLength = Math.hypot(corner.x - prev.x, corner.y - prev.y);
+    const outLength = Math.hypot(next.x - corner.x, next.y - corner.y);
+    const r = sharpCorners.includes(i) ? 0 : Math.min(radius, inLength / 2, outLength / 2);
+    if (r < 0.5) {
+      d += ` L${corner.x},${corner.y}`;
+      continue;
+    }
+    const a = { x: corner.x - ((corner.x - prev.x) / inLength) * r, y: corner.y - ((corner.y - prev.y) / inLength) * r };
+    const b = { x: corner.x + ((next.x - corner.x) / outLength) * r, y: corner.y + ((next.y - corner.y) / outLength) * r };
+    d += ` L${a.x},${a.y} Q${corner.x},${corner.y} ${b.x},${b.y}`;
+  }
+  const last = points[points.length - 1];
+  return `${d} L${last.x},${last.y}`;
+}
+
+// Smooth curve through the points, except at sharpCorners, where the line keeps a hard cut.
+function pathWithSmoothCurve(points: PixelPoint[], sharpCorners: number[] = []) {
+  if (points.length < 3) return `M${points.map((p) => `${p.x},${p.y}`).join(" L")}`;
+  // Catmull-Rom spline, written as cubic Bezier segments. A sharp corner acts as a curve endpoint
+  // on both sides, so the curve meets it straight on instead of bending through it.
+  const isBreak = (index: number) => index === 0 || index === points.length - 1 || sharpCorners.includes(index);
+  let d = `M${points[0].x},${points[0].y}`;
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p0 = isBreak(i) ? p1 : points[i - 1];
+    const p3 = isBreak(i + 1) ? p2 : points[i + 2];
+    const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 };
+    const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
+    d += ` C${c1.x},${c1.y} ${c2.x},${c2.y} ${p2.x},${p2.y}`;
+  }
+  return d;
+}
+
+function RouteLinesInPixels({ routes, lineStyle, toPercentPoint, annotationScale }: {
+  routes: RouteOverlay[];
+  lineStyle: Exclude<RouteLineStyle, "current">;
+  toPercentPoint: (point: { x: number; y: number }) => { x: number; y: number };
+  annotationScale: number;
+}) {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const update = () => setSize({ width: svg.clientWidth, height: svg.clientHeight });
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, []);
+
+  const bold = lineStyle === "bold";
+  // "playbook" matches the position letters: route color with a navy outline and the same soft drop shadow.
+  const playbook = lineStyle === "playbook";
+  return (
+    <svg ref={svgRef} className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${size.width || 1} ${size.height || 1}`}>
+      {size.width > 0 ? routes.map((route) => {
+        const width = (route.strokeWidth ?? 0.7) * annotationScale * (bold ? 5.4 : playbook ? 5 : 4.2);
+        const casing = playbook ? 4 : bold ? 3 : 0;
+        const raw = route.path.map((point) => {
+          const percent = toPercentPoint(point);
+          return { x: (percent.x / 100) * size.width, y: (percent.y / 100) * size.height };
+        });
+        if (raw.length < 2) return null;
+        const end = raw[raw.length - 1];
+        const beforeEnd = raw[raw.length - 2];
+        const segmentLength = Math.hypot(end.x - beforeEnd.x, end.y - beforeEnd.y) || 1;
+        const dir = { x: (end.x - beforeEnd.x) / segmentLength, y: (end.y - beforeEnd.y) / segmentLength };
+        const endCap = route.endCap ?? "arrow";
+        const arrowLength = width * 2.6 + 4;
+        const arrowHalfWidth = width * 1.5 + 2.5;
+        // Stop the line at the arrow's base so the arrow tip lands exactly on the endpoint.
+        const points = endCap === "arrow"
+          ? [...raw.slice(0, -1), { x: end.x - dir.x * Math.min(arrowLength * 0.85, segmentLength * 0.9), y: end.y - dir.y * Math.min(arrowLength * 0.85, segmentLength * 0.9) }]
+          : raw;
+        const d = lineStyle === "smooth"
+          ? pathWithSmoothCurve(points, route.sharpCorners)
+          : pathWithRoundedCorners(points, bold || playbook ? 16 : 14, route.sharpCorners);
+        const dash = route.dashed ? `${width * 2.4} ${width * 1.8}` : undefined;
+        const base = { x: end.x - dir.x * arrowLength, y: end.y - dir.y * arrowLength };
+        const normal = { x: -dir.y, y: dir.x };
+        const arrow = `${end.x},${end.y} ${base.x + normal.x * arrowHalfWidth},${base.y + normal.y * arrowHalfWidth} ${base.x - normal.x * arrowHalfWidth},${base.y - normal.y * arrowHalfWidth}`;
+        const casingColor = playbook ? "#1e3a8a" : "rgba(8, 18, 38, 0.8)";
+        return (
+          <g key={route.id} opacity={0.97} style={playbook ? { filter: "drop-shadow(0 2px 2px rgba(0,0,0,0.45))" } : undefined}>
+            {casing ? (
+              <path d={d} fill="none" stroke={casingColor} strokeWidth={width + casing} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={dash} />
+            ) : null}
+            <path d={d} fill="none" stroke={route.color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={dash} />
+            {endCap === "arrow" ? (
+              <polygon points={arrow} fill={route.color} stroke={casing ? casingColor : route.color} strokeWidth={casing || 1} strokeLinejoin="round" paintOrder="stroke" />
+            ) : endCap === "circle" ? (
+              <circle cx={end.x} cy={end.y} r={width * 1.25 + 2} fill={route.color} stroke={casing ? casingColor : "none"} strokeWidth={casing} paintOrder="stroke" />
+            ) : (
+              <rect x={end.x - (width * 1.1 + 2)} y={end.y - (width * 1.1 + 2)} width={(width * 1.1 + 2) * 2} height={(width * 1.1 + 2) * 2} rx={1.5} fill={route.color} stroke={casing ? casingColor : "none"} strokeWidth={casing} paintOrder="stroke" />
+            )}
+          </g>
+        );
+      }) : null}
+    </svg>
+  );
+}
+
 function AvatarBadge({
   name,
   avatarUrl,
@@ -530,6 +650,7 @@ function TrainingField({
   onFieldTagClick?: (id: string) => void;
 }) {
   const [drag, setDrag] = useState<{ id: string; type: "offense" | "defense" | "defense_ghost" | "route_overlay" | "route_point"; pointIndex?: number; lastX?: number; lastY?: number } | null>(null);
+  const routeLineStyle = ROUTE_LINE_STYLE as RouteLineStyle;
   const maybeFlipX = (x: number, enabled: boolean) => (enabled ? 100 - x : x);
   const maybeFlipY = (y: number, enabled: boolean) => (enabled ? 100 - y - offenseShiftY : y);
   const fieldWide = editableDefense || wideFieldMarks;
@@ -603,7 +724,17 @@ function TrainingField({
     ))
     : offenseGhosts;
 
+  const drawLinesInPixels = routeLineStyle !== "current";
   const routeOverlayLayer = routeOverlays.length ? (
+    <>
+    {drawLinesInPixels ? (
+      <RouteLinesInPixels
+        routes={routeOverlays}
+        lineStyle={routeLineStyle}
+        toPercentPoint={(point) => ({ x: maybeFlipX(point.x, flipHorizontalPerspective), y: maybeFlipY(point.y, flipOffense) })}
+        annotationScale={annotationScale}
+      />
+    ) : null}
     <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
       <defs>
         {routeOverlays.map((route) => (
@@ -639,7 +770,7 @@ function TrainingField({
               opacity="0.45"
             />
           ) : null}
-          <polyline
+          {drawLinesInPixels ? null : <polyline
             points={route.path.map((point) => `${maybeFlipX(point.x, flipHorizontalPerspective)},${maybeFlipY(point.y, flipOffense)}`).join(" ")}
             fill="none"
             stroke={route.color}
@@ -649,7 +780,7 @@ function TrainingField({
             strokeDasharray={route.dashed ? `${1.8 * annotationScale} ${1.4 * annotationScale}` : undefined}
             markerEnd={`url(#marker-${route.id})`}
             opacity="0.95"
-          />
+          />}
           <polyline
             points={route.path.map((point) => `${maybeFlipX(point.x, flipHorizontalPerspective)},${maybeFlipY(point.y, flipOffense)}`).join(" ")}
             fill="none"
@@ -772,6 +903,7 @@ function TrainingField({
         </g>
       ))}
     </svg>
+    </>
   ) : null;
 
   return (

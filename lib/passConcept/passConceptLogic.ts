@@ -26,6 +26,8 @@ export type RouteOverlay = {
   strokeWidth?: number;
   dashed?: boolean;
   endCap?: "arrow" | "square" | "circle";
+  // Path point indexes drawn as sharp cuts; every other corner is rounded.
+  sharpCorners?: number[];
 };
 
 export const PASS_CONCEPT_ROUTE_OPTIONS = [
@@ -248,6 +250,25 @@ export const DEFAULT_ROUTE_TEMPLATES: Record<(typeof PASS_CONCEPT_ROUTE_OPTIONS)
   ],
 };
 
+// Which corners of each route are hard cuts (drawn as sharp angles). Every other corner is drawn
+// rounded. Numbers are path point indexes: 0 is the receiver's start and 1 is the first template point.
+export const ROUTE_SHARP_CORNERS: Partial<Record<(typeof PASS_CONCEPT_ROUTE_OPTIONS)[number], number[]>> = {
+  Hitch: [1],
+  Corner: [1],
+  "12 Yard Out": [1],
+  "5 Yard Out": [1],
+  "5 Yard In": [1],
+  Dig: [1],
+  Post: [1],
+  "Matt Curl": [1, 2],
+  Slant: [1],
+  Fadestop: [2],
+};
+
+export function getRouteSharpCorners(routeName: string) {
+  return ROUTE_SHARP_CORNERS[routeName as keyof typeof ROUTE_SHARP_CORNERS];
+}
+
 export function buildRoutePath(
   player: PlayerDot,
   routeName: string,
@@ -305,6 +326,7 @@ export function buildTwoByTwoPassConceptPreview(
       label: routesByPlayer.X,
       color: "#f6d36b",
       path: buildRoutePath(byId.X, routesByPlayer.X, previewLosY, yardsToPct, "right"),
+      sharpCorners: getRouteSharpCorners(routesByPlayer.X),
       labelX: byId.X.x,
       labelY: byId.X.y - 8.5,
     },
@@ -313,6 +335,7 @@ export function buildTwoByTwoPassConceptPreview(
       label: routesByPlayer.H,
       color: "#f2b35d",
       path: buildRoutePath(byId.H, routesByPlayer.H, previewLosY, yardsToPct, "right"),
+      sharpCorners: getRouteSharpCorners(routesByPlayer.H),
       labelX: byId.H.x,
       labelY: byId.H.y - 8.5,
     },
@@ -321,6 +344,7 @@ export function buildTwoByTwoPassConceptPreview(
       label: routesByPlayer.Y,
       color: "#7be0d4",
       path: buildRoutePath(byId.Y, routesByPlayer.Y, previewLosY, yardsToPct, "left"),
+      sharpCorners: getRouteSharpCorners(routesByPlayer.Y),
       labelX: byId.Y.x,
       labelY: byId.Y.y - 8.5,
     },
@@ -329,6 +353,7 @@ export function buildTwoByTwoPassConceptPreview(
       label: routesByPlayer.Z,
       color: "#89c6ff",
       path: buildRoutePath(byId.Z, routesByPlayer.Z, previewLosY, yardsToPct, "left"),
+      sharpCorners: getRouteSharpCorners(routesByPlayer.Z),
       labelX: byId.Z.x,
       labelY: byId.Z.y - 8.5,
     },
@@ -398,6 +423,7 @@ export function buildThreeByOnePassConceptPreview(
       : playerId === "H" ? "#f2b35d"
       : "#89c6ff",
     path: buildRoutePath(byId[playerId], String(concept.routes[playerId]), previewLosY, yardsToPct, "right"),
+    sharpCorners: getRouteSharpCorners(String(concept.routes[playerId])),
     labelX: byId[playerId].x,
     labelY: byId[playerId].y - 8.5,
   }));
@@ -465,6 +491,7 @@ export function buildPassConceptQuizRoutePreview(
         : playerId === "H" ? "#f2b35d"
         : "#89c6ff",
       path: buildRoutePath(player, selectedRoute, passConceptPreview.losY, 3, side),
+      sharpCorners: getRouteSharpCorners(selectedRoute),
       labelX: player.x,
       labelY: player.y - 8.5,
     }];

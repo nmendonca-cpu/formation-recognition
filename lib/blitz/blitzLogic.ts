@@ -97,6 +97,8 @@ export type RouteOverlay = {
   strokeWidth?: number;
   dashed?: boolean;
   endCap?: RunFitLineEnd;
+  // Path point indexes drawn as sharp cuts; every other corner is rounded.
+  sharpCorners?: number[];
   pathway?: {
     defenderId: string;
     pathwayId: BlitzPathwayId;
