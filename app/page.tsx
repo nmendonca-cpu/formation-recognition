@@ -1113,7 +1113,8 @@ function TrainingField({
     ))
     : offenseGhosts;
 
-  const drawLinesInPixels = routeLineStyle !== "current";
+  // The playbook style draws every route itself, so the old thin SVG lines are skipped.
+  const drawLinesInPixels = Boolean(playbook) || routeLineStyle !== "current";
   const routeOverlayLayer = routeOverlays.length ? (
     <>
     {playbook ? (
@@ -1139,7 +1140,7 @@ function TrainingField({
     ) : drawLinesInPixels ? (
       <RouteLinesInPixels
         routes={routeOverlays}
-        lineStyle={routeLineStyle}
+        lineStyle={routeLineStyle === "current" ? "bold" : routeLineStyle}
         toPercentPoint={(point) => ({ x: maybeFlipX(point.x, flipHorizontalPerspective), y: maybeFlipY(point.y, flipOffense) })}
         annotationScale={annotationScale}
       />

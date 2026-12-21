@@ -294,6 +294,7 @@ export function RunFitBoard(props: any) {
             onMoveRouteOverlay={showRunFitAdminTools && runFitEditorTool === "select" ? moveRunFitRouteOverlay : undefined}
             onMoveRouteOverlayPoint={showRunFitAdminTools && runFitEditorTool === "select" ? moveRunFitRouteOverlayPoint : undefined}
             onFieldTagClick={showRunFitAdminTools ? selectRunFitTag : undefined}
+            playbook={{ yardUnits: { offense: 5.2, defense: 5.2 } }}
           />
           {showRunFitAdminTools ? (
             <div className="mt-3 space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">

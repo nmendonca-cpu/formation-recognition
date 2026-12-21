@@ -30,6 +30,10 @@ import { getStuntBoardSurfacePlayers } from "@/lib/stunt/stuntRenderer";
 const EMPTY_BOARD_ID = "working";
 const VIEWBOX_WIDTH = 100;
 const VIEWBOX_HEIGHT = 74;
+// Playbook field marks: the LOS sits just in front of the OL (y 33), hash ticks either side of the box.
+const STUNT_LOS_Y = 37;
+const STUNT_HASH_LEFT_X = 8;
+const STUNT_HASH_RIGHT_X = 92;
 const STUNT_ARROW_END_Y = 22;
 const STUNT_ARROW_LABEL_Y = 18.9;
 const STUNT_DIRECTION_OPTIONS: { value: StuntDirectionAnswer; label: string }[] = [
@@ -335,7 +339,7 @@ function StuntField({
     <svg
       viewBox={`0 0 ${VIEWBOX_WIDTH} ${VIEWBOX_HEIGHT}`}
       ref={svgRef}
-      className={`h-auto w-full rounded-3xl border border-emerald-950 bg-[#0b7f5a] shadow-inner ${editorTool === "line" || editorTool === "tag" ? "cursor-crosshair" : "cursor-default"}`}
+      className={`h-auto w-full rounded-2xl border bg-emerald-700 shadow-inner ${editorTool === "line" || editorTool === "tag" ? "cursor-crosshair" : "cursor-default"}`}
       onClick={onBoardClick}
       onDoubleClick={onBoardDoubleClick}
       onMouseMove={handleMouseMove}
@@ -350,10 +354,23 @@ function StuntField({
           <path d="M 0 0 L 8 4 L 0 8 z" fill="rgba(255,255,255,0.86)" />
         </marker>
       </defs>
-      <rect x="1.5" y="1.5" width="97" height="71" rx="2" fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="0.35" />
-      {[22, 34, 46, 58].map((y) => (
-        <line key={y} x1="8" x2="92" y1={y} y2={y} stroke="rgba(255,255,255,0.16)" strokeWidth="0.3" />
+      {/* Playbook art style, matching the shared field: soft center light, yard lines with hash ticks, blue LOS. */}
+      <defs>
+        <radialGradient id="stunt-field-light" cx="50%" cy="50%" r="55%">
+          <stop offset="0%" stopColor="rgba(255,255,255,0.06)" />
+          <stop offset="100%" stopColor="rgba(255,255,255,0)" />
+        </radialGradient>
+      </defs>
+      <rect x="0" y="0" width={VIEWBOX_WIDTH} height={VIEWBOX_HEIGHT} fill="url(#stunt-field-light)" />
+      {[16, 26, 48, 58, 68].map((y) => (
+        <g key={y}>
+          <line x1="0" x2={VIEWBOX_WIDTH} y1={y} y2={y} stroke="rgba(255,255,255,0.25)" strokeWidth="0.2" />
+          {[STUNT_HASH_LEFT_X, STUNT_HASH_RIGHT_X].map((x) => (
+            <line key={x} x1={x - 0.9} x2={x + 0.9} y1={y} y2={y} stroke="rgba(255,255,255,0.55)" strokeWidth="0.25" />
+          ))}
+        </g>
       ))}
+      <line x1="0" x2={VIEWBOX_WIDTH} y1={STUNT_LOS_Y} y2={STUNT_LOS_Y} stroke="#93c5fd" strokeWidth="0.4" />
       <g>
         <text x="74" y="10" fill="rgba(255,255,255,0.86)" fontSize="3.25" fontWeight="900" letterSpacing="0.16em">
           FIELD
@@ -386,20 +403,19 @@ function StuntField({
             </text>
           );
         }
-        return (
-          <g key={player.id}>
-            <circle
-              cx={player.x}
-              cy={player.y}
-              r={5.2}
-              fill="#f15a24"
-              stroke="rgba(255,255,255,0.45)"
-              strokeWidth="0.35"
-            />
-            <text x={player.x} y={player.y + 1.15} textAnchor="middle" fill="white" fontSize="3.35" fontWeight="900">
-              {player.label}
-            </text>
-          </g>
+        // Offense in playbook style: OL are open ovals with the center as a square, the TE a green Y oval.
+        if (player.id === "TE") {
+          return (
+            <g key={player.id}>
+              <ellipse cx={player.x} cy={player.y} rx={4.4} ry={3.1} fill="#22c55e" />
+              <text x={player.x} y={player.y + 1.15} textAnchor="middle" fill="white" fontSize="3.2" fontWeight="700">Y</text>
+            </g>
+          );
+        }
+        return player.id === "C" ? (
+          <rect key={player.id} x={player.x - 3.4} y={player.y - 2.9} width={6.8} height={5.8} fill="#047857" stroke="rgba(255,255,255,0.9)" strokeWidth="0.5" />
+        ) : (
+          <ellipse key={player.id} cx={player.x} cy={player.y} rx={4.4} ry={2.9} fill="#047857" stroke="rgba(255,255,255,0.9)" strokeWidth="0.5" />
         );
       })}
 
