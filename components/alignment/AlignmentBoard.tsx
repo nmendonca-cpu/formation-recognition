@@ -56,21 +56,29 @@ export function AlignmentBoard(props: any) {
   }
 
   // Playbook notes under each defender in study mode: DL technique, LB alignment, and for DBs
-  // leverage first (i/s inside, o/s outside, h head up) with depth in yards underneath.
+  // leverage first (i/s inside, o/s outside, Head up) with depth in yards underneath.
   const defenseNotes: Record<string, { lines: string[] }> = {};
   if (alignmentViewMode === "study") {
-    const skill = displayFormation.players.filter((player: any) => !ALIGNMENT_NON_RECEIVER_IDS.has(player.id));
+    // Receivers: every eligible except the OL, QB, and backs still in the backfield. A back split out
+    // (like the RB in Empty) counts as a receiver.
+    const skill = displayFormation.players.filter((player: any) => (
+      !ALIGNMENT_NON_RECEIVER_IDS.has(player.id) || (["RB", "FB"].includes(player.id) && Math.abs(player.x - 50) > 8)
+    ));
     // Receivers count from the sideline in: #1 is the widest on that side.
-    const receiverNumber = (x: number) => {
-      const side = x < 50 ? -1 : 1;
+    // The leverage landmark's id names the receiver it belongs to (like "lb-H-h"); use him, and only
+    // fall back to the nearest receiver when the id does not name one.
+    const receiverNumber = (x: number, landmarkId: string) => {
+      const namedId = landmarkId.match(/^(?:lb|cb|db)-([A-Za-z]+)-/)?.[1];
+      const named = skill.find((player: any) => player.id === namedId);
+      const side = (named ? named.x : x) < 50 ? -1 : 1;
       const sameSide = skill
         .filter((player: any) => (player.x < 50 ? -1 : 1) === side)
         .sort((a: any, b: any) => side * (b.x - a.x));
       if (!sameSide.length) return "";
-      const nearest = sameSide.reduce((best: any, player: any) => (Math.abs(player.x - x) < Math.abs(best.x - x) ? player : best));
-      return ` #${sameSide.indexOf(nearest) + 1}`;
+      const receiver = named ?? sameSide.reduce((best: any, player: any) => (Math.abs(player.x - x) < Math.abs(best.x - x) ? player : best));
+      return ` #${sameSide.indexOf(receiver) + 1}`;
     };
-    const leverageWords: Record<string, string> = { I: "i/s", H: "h", O: "o/s" };
+    const leverageWords: Record<string, string> = { I: "i/s", H: "Head up", O: "o/s" };
     for (const player of alignmentStudyPlayers) {
       const landmark = nearestLandmark(player.x, player.y, alignmentLandmarks) as any;
       if (typeof landmark.label !== "string" || Math.hypot(landmark.x - player.x, landmark.y - player.y) > 0.5) continue;
@@ -79,10 +87,10 @@ export function AlignmentBoard(props: any) {
       if (landmark.layer === "dl") {
         defenseNotes[player.id] = { lines: [/^\d+T?$/.test(label) ? `${label.replace("T", "")} tech` : label] };
       } else if (landmark.layer === "lb") {
-        defenseNotes[player.id] = { lines: [leverage ? `${leverage}${receiverNumber(player.x)}` : label.replace(/T$/, "").replace("Apex", "apex")] };
+        defenseNotes[player.id] = { lines: [leverage ? `${leverage}${receiverNumber(player.x, landmark.id)}` : label.replace(/T$/, "")] };
       } else {
         const yards = `${Math.round((player.y - LOS_Y) / ALIGNMENT_UNITS_PER_YARD)} yds`;
-        const top = leverage ? `${leverage}${receiverNumber(player.x)}` : label === "Apex" ? "apex" : label;
+        const top = leverage ? `${leverage}${receiverNumber(player.x, landmark.id)}` : label;
         defenseNotes[player.id] = { lines: [top, yards] };
       }
     }

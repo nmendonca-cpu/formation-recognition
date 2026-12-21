@@ -141,6 +141,7 @@ export function PassConceptBoard(props: any) {
               losReferenceY={passConceptPreview.losY}
               flipOffense
               letterSkillPlayers
+              playbook={{ yardUnits: { offense: 3, defense: 3 }, offenseSize: "large", showYardNumbers: false }}
             />
           </div>
         </div>

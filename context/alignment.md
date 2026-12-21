@@ -9,6 +9,7 @@
 - 3x1 with TE/wing Mike rule: **ASK before changing.**
 
 ## 4-3 safeties
+- BS plays about 9 yards deep (his deep landmarks sit at 9 yds in the 4-3).
 - FS → pass strength. BS → away.
 - #2 true slot (hash or wider): safety inside/apex per rule.
 - #2 TE/wing/not true slot: outside shade.
@@ -17,3 +18,6 @@
 - Normal surface landmarks up to bunch. H = normal wing.
 - Add `9T` outside Y/point man.
 - No LB apex landmarks between bunched players.
+
+## Empty
+- 4-3 vs 3x2 Empty: Mike 50T to the 3-receiver side, Will 40T to the 2-receiver side.
