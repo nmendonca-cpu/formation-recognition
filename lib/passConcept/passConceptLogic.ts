@@ -265,6 +265,21 @@ export const ROUTE_SHARP_CORNERS: Partial<Record<(typeof PASS_CONCEPT_ROUTE_OPTI
   Fadestop: [2],
 };
 
+// Trips (3x1) boards show three routes side by side, so each gets a clearly different color.
+const THREE_BY_ONE_ROUTE_COLORS: Partial<Record<PassConceptPlayerId, string>> = {
+  Z: "#facc15",
+  H: "#f97316",
+  Y: "#38bdf8",
+};
+
+// 2x2 boards show four routes, so each receiver gets its own clearly different color.
+const TWO_BY_TWO_ROUTE_COLORS: Record<PassConceptPlayerId, string> = {
+  X: "#facc15",
+  H: "#f97316",
+  Z: "#38bdf8",
+  Y: "#f8fafc",
+};
+
 export function getRouteSharpCorners(routeName: string) {
   return ROUTE_SHARP_CORNERS[routeName as keyof typeof ROUTE_SHARP_CORNERS];
 }
@@ -324,7 +339,7 @@ export function buildTwoByTwoPassConceptPreview(
     {
       id: `${frontsideConcept.id}-x-${routesByPlayer.X.toLowerCase().replace(/\s+/g, "-")}`,
       label: routesByPlayer.X,
-      color: "#f6d36b",
+      color: TWO_BY_TWO_ROUTE_COLORS.X,
       path: buildRoutePath(byId.X, routesByPlayer.X, previewLosY, yardsToPct, "right"),
       sharpCorners: getRouteSharpCorners(routesByPlayer.X),
       labelX: byId.X.x,
@@ -333,7 +348,7 @@ export function buildTwoByTwoPassConceptPreview(
     {
       id: `${frontsideConcept.id}-h-${routesByPlayer.H.toLowerCase().replace(/\s+/g, "-")}`,
       label: routesByPlayer.H,
-      color: "#f2b35d",
+      color: TWO_BY_TWO_ROUTE_COLORS.H,
       path: buildRoutePath(byId.H, routesByPlayer.H, previewLosY, yardsToPct, "right"),
       sharpCorners: getRouteSharpCorners(routesByPlayer.H),
       labelX: byId.H.x,
@@ -342,7 +357,7 @@ export function buildTwoByTwoPassConceptPreview(
     {
       id: `${backsideConcept.id}-y-${routesByPlayer.Y.toLowerCase().replace(/\s+/g, "-")}`,
       label: routesByPlayer.Y,
-      color: "#7be0d4",
+      color: TWO_BY_TWO_ROUTE_COLORS.Y,
       path: buildRoutePath(byId.Y, routesByPlayer.Y, previewLosY, yardsToPct, "left"),
       sharpCorners: getRouteSharpCorners(routesByPlayer.Y),
       labelX: byId.Y.x,
@@ -351,7 +366,7 @@ export function buildTwoByTwoPassConceptPreview(
     {
       id: `${backsideConcept.id}-z-${routesByPlayer.Z.toLowerCase().replace(/\s+/g, "-")}`,
       label: routesByPlayer.Z,
-      color: "#89c6ff",
+      color: TWO_BY_TWO_ROUTE_COLORS.Z,
       path: buildRoutePath(byId.Z, routesByPlayer.Z, previewLosY, yardsToPct, "left"),
       sharpCorners: getRouteSharpCorners(routesByPlayer.Z),
       labelX: byId.Z.x,
@@ -419,9 +434,7 @@ export function buildThreeByOnePassConceptPreview(
     id: `${concept.id}-${playerId.toLowerCase()}-${String(concept.routes[playerId]).toLowerCase().replace(/\s+/g, "-")}`,
     label: String(concept.routes[playerId]),
     color:
-      playerId === "Z" ? "#f6d36b"
-      : playerId === "H" ? "#f2b35d"
-      : "#89c6ff",
+      THREE_BY_ONE_ROUTE_COLORS[playerId] ?? "#f6d36b",
     path: buildRoutePath(byId[playerId], String(concept.routes[playerId]), previewLosY, yardsToPct, "right"),
     sharpCorners: getRouteSharpCorners(String(concept.routes[playerId])),
     labelX: byId[playerId].x,
@@ -487,9 +500,8 @@ export function buildPassConceptQuizRoutePreview(
       id: `quiz-preview-${playerId}-${selectedRoute.toLowerCase().replace(/\s+/g, "-")}`,
       label: selectedRoute,
       color:
-        playerId === "X" || playerId === "Z" ? "#f6d36b"
-        : playerId === "H" ? "#f2b35d"
-        : "#89c6ff",
+        passConceptPreview.boardKind === "3x1" ? THREE_BY_ONE_ROUTE_COLORS[playerId] ?? "#f6d36b"
+        : TWO_BY_TWO_ROUTE_COLORS[playerId],
       path: buildRoutePath(player, selectedRoute, passConceptPreview.losY, 3, side),
       sharpCorners: getRouteSharpCorners(selectedRoute),
       labelX: player.x,

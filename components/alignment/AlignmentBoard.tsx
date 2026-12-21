@@ -5,6 +5,11 @@ import { Select, SelectContent, SelectDivider, SelectGroup, SelectItem, SelectLa
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, Shuffle } from "lucide-react";
 import { nearestLandmark } from "@/lib/alignment/alignmentLogic";
+import { LOS_Y } from "@/lib/formation/formationLogic";
+
+// Field units per yard on the Alignment board, for playbook yard lines and DB depth notes.
+const ALIGNMENT_UNITS_PER_YARD = 5.2;
+const ALIGNMENT_NON_RECEIVER_IDS = new Set(["LT", "LG", "C", "RG", "RT", "QB", "RB", "FB"]);
 
 type FrontMode = "4-3" | "4-4";
 type AlignmentViewMode = "study" | "quiz";
@@ -46,6 +51,39 @@ export function AlignmentBoard(props: any) {
       const landmark = nearestLandmark(player.x, player.y, alignmentLandmarks);
       if ("label" in landmark && typeof landmark.label === "string" && Math.hypot(landmark.x - player.x, landmark.y - player.y) <= 0.5) {
         defenseSublabels[player.id] = landmark.label;
+      }
+    }
+  }
+
+  // Playbook notes under each defender in study mode: DL technique, LB alignment, and for DBs
+  // leverage first (i/s inside, o/s outside, h head up) with depth in yards underneath.
+  const defenseNotes: Record<string, { lines: string[] }> = {};
+  if (alignmentViewMode === "study") {
+    const skill = displayFormation.players.filter((player: any) => !ALIGNMENT_NON_RECEIVER_IDS.has(player.id));
+    // Receivers count from the sideline in: #1 is the widest on that side.
+    const receiverNumber = (x: number) => {
+      const side = x < 50 ? -1 : 1;
+      const sameSide = skill
+        .filter((player: any) => (player.x < 50 ? -1 : 1) === side)
+        .sort((a: any, b: any) => side * (b.x - a.x));
+      if (!sameSide.length) return "";
+      const nearest = sameSide.reduce((best: any, player: any) => (Math.abs(player.x - x) < Math.abs(best.x - x) ? player : best));
+      return ` #${sameSide.indexOf(nearest) + 1}`;
+    };
+    const leverageWords: Record<string, string> = { I: "i/s", H: "h", O: "o/s" };
+    for (const player of alignmentStudyPlayers) {
+      const landmark = nearestLandmark(player.x, player.y, alignmentLandmarks) as any;
+      if (typeof landmark.label !== "string" || Math.hypot(landmark.x - player.x, landmark.y - player.y) > 0.5) continue;
+      const label: string = landmark.label;
+      const leverage = leverageWords[label];
+      if (landmark.layer === "dl") {
+        defenseNotes[player.id] = { lines: [/^\d+T?$/.test(label) ? `${label.replace("T", "")} tech` : label] };
+      } else if (landmark.layer === "lb") {
+        defenseNotes[player.id] = { lines: [leverage ? `${leverage}${receiverNumber(player.x)}` : label.replace(/T$/, "").replace("Apex", "apex")] };
+      } else {
+        const yards = `${Math.round((player.y - LOS_Y) / ALIGNMENT_UNITS_PER_YARD)} yds`;
+        const top = leverage ? `${leverage}${receiverNumber(player.x)}` : label === "Apex" ? "apex" : label;
+        defenseNotes[player.id] = { lines: [top, yards] };
       }
     }
   }
@@ -96,7 +134,9 @@ export function AlignmentBoard(props: any) {
             offensePlayers={displayFormation.players}
             defensePlayers={alignmentViewMode === "study" ? alignmentStudyPlayers : alignmentPlayers}
             defenseSublabels={defenseSublabels}
-            defenseLandmarks={alignmentLandmarks}
+            // In study mode the notes under each defender replace the landmark dots.
+            defenseLandmarks={alignmentViewMode === "study" ? [] : alignmentLandmarks}
+            playbook={{ yardUnits: { offense: ALIGNMENT_UNITS_PER_YARD, defense: ALIGNMENT_UNITS_PER_YARD }, defenseNotes }}
             enhancedLandmarks={enhancedLandmarks}
             editableDefense={alignmentViewMode === "quiz"}
             incorrectDefenseIds={alignmentViewMode === "quiz" && showAlignmentCheck ? alignmentCheck.incorrectIds : []}

@@ -451,6 +451,280 @@ function pathWithSmoothCurve(points: PixelPoint[], sharpCorners: number[] = []) 
   return d;
 }
 
+// Playbook board style (Blitz/Alignment): real field markings, small offense symbols, notes printed under
+// each defender, and thin pathways. Arrows show movement; underneath zone drops end in a T-bar.
+type PlaybookNote = { lines: string[]; color?: string };
+type PlaybookFieldStyle = {
+  // Field units (0-100) per yard above and below the LOS, for yard lines and hash ticks.
+  yardUnits: { offense: number; defense: number };
+  defenseNotes?: Record<string, PlaybookNote>;
+};
+const PLAYBOOK_NOTE_TOP_PX = 15;
+const PLAYBOOK_NOTE_LINE_PX = 13;
+const PLAYBOOK_LETTER_HALF_PX = 13;
+const PLAYBOOK_OFFENSE_RADIUS_PX = 12;
+// DL movement labels drawn as Georgia rush rails (step, then straight upfield).
+const DL_RAIL_LABELS = new Set(["COP", "Gap", "Step", "Stick"]);
+
+function PlaybookPathways({ routes, toPercentPoint, defensePlayers, offensePlayers, notes }: {
+  routes: RouteOverlay[];
+  toPercentPoint: (point: { x: number; y: number }) => { x: number; y: number };
+  defensePlayers: PlayerDot[];
+  offensePlayers: PlayerDot[];
+  notes?: Record<string, PlaybookNote>;
+}) {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const update = () => setSize({ width: svg.clientWidth, height: svg.clientHeight });
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, []);
+  const toPx = (point: { x: number; y: number }) => {
+    const percent = toPercentPoint(point);
+    return { x: (percent.x / 100) * size.width, y: (percent.y / 100) * size.height };
+  };
+  const offensePx = offensePlayers.map(toPx);
+  const centerPx = (() => {
+    const center = offensePlayers.find((player) => player.id === "C");
+    return center ? toPx(center) : null;
+  })();
+  const stopAtOffense = (path: { x: number; y: number }[]) => {
+    const r = PLAYBOOK_OFFENSE_RADIUS_PX;
+    for (let i = 1; i < path.length; i += 1) {
+      const a = path[i - 1];
+      const b = path[i];
+      const d = { x: b.x - a.x, y: b.y - a.y };
+      const lengthSq = d.x * d.x + d.y * d.y;
+      if (lengthSq < 1e-6) continue;
+      let hit = Infinity;
+      offensePx.forEach((c) => {
+        const f = { x: a.x - c.x, y: a.y - c.y };
+        const bq = 2 * (f.x * d.x + f.y * d.y);
+        const cq = f.x * f.x + f.y * f.y - r * r;
+        if (cq <= 0) return;
+        const disc = bq * bq - 4 * lengthSq * cq;
+        if (disc < 0) return;
+        const t = (-bq - Math.sqrt(disc)) / (2 * lengthSq);
+        if (t >= 0 && t <= 1) hit = Math.min(hit, t);
+      });
+      if (hit !== Infinity) return [...path.slice(0, i), { x: a.x + d.x * hit, y: a.y + d.y * hit }];
+    }
+    return path;
+  };
+  const arrowHead = (tip: { x: number; y: number }, from: { x: number; y: number }, color: string) => {
+    const length = Math.hypot(tip.x - from.x, tip.y - from.y) || 1;
+    const dir = { x: (tip.x - from.x) / length, y: (tip.y - from.y) / length };
+    const base = { x: tip.x - dir.x * 9, y: tip.y - dir.y * 9 };
+    const normal = { x: -dir.y * 4.5, y: dir.x * 4.5 };
+    return <polygon points={`${tip.x},${tip.y} ${base.x + normal.x},${base.y + normal.y} ${base.x - normal.x},${base.y - normal.y}`} fill={color} />;
+  };
+
+  // Angle in to a lineman, turn straight upfield through him (drawn right over him), and stop just
+  // past the line. The short tail still stops at any other player, such as the QB.
+  const drawThroughLine = (id: string, color: string, lead: { x: number; y: number }[], through: { x: number; y: number }) => {
+    const bend = { x: through.x, y: through.y + 8 };
+    const top = { x: through.x, y: through.y - 8 };
+    const tail = stopAtOffense([top, { x: through.x, y: through.y - 22 }]);
+    const tip = tail[tail.length - 1];
+    const d = pathWithRoundedCorners([...lead, bend, { x: tip.x, y: tip.y + 6 }], 8);
+    return (
+      <g key={id}>
+        <path d={d} fill="none" stroke={color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+        {arrowHead(tip, { x: tip.x, y: tip.y + 10 }, color)}
+      </g>
+    );
+  };
+
+  return (
+    <svg ref={svgRef} className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${size.width || 1} ${size.height || 1}`}>
+      {size.width > 0 ? routes.map((route) => {
+        if (route.path.length < 2) return null;
+        const color = route.color;
+        let points = route.path.map(toPx);
+        const defender = route.pathway ? defensePlayers.find((player) => player.id === route.pathway?.defenderId) : undefined;
+        const end = points[points.length - 1];
+        const isZoneDrop = route.endCap === "circle";
+        if (defender) {
+          const d = toPx(defender);
+          const goesDown = end.y > d.y + 4;
+          if (goesDown) {
+            // Start below the defender's notes so the line never runs through his letter or text.
+            const noteLines = notes?.[defender.id]?.lines.length ?? 0;
+            const startY = d.y + PLAYBOOK_NOTE_TOP_PX + noteLines * PLAYBOOK_NOTE_LINE_PX - 4;
+            const minDepth = isZoneDrop ? 24 : 36;
+            const endY = Math.min(size.height - 10, Math.max(end.y, startY + minDepth));
+            points = [{ x: d.x, y: startY }, { x: end.x, y: endY }];
+          } else {
+            points = [{ x: d.x, y: d.y - PLAYBOOK_LETTER_HALF_PX }, ...points.slice(1)];
+          }
+        }
+        // C-read: angle in to the center, then straight up through the middle of his square
+        // (he can work to either side of him), stopping just past the line.
+        if (defender && centerPx && route.label === "C-Read") {
+          const start = points[0];
+          return drawThroughLine(route.id, color, [start], centerPx);
+        }
+        // Georgia-style DL rushes: one short step to a rail, then straight upfield. COP (contain) rails
+        // just outside the end man on the line; Gap/Step/Stick rail in the gap between linemen nearest
+        // the slant's target. The rush stops just past the line, before the backfield.
+        if (defender && centerPx && DL_RAIL_LABELS.has(route.label)) {
+          const start = points[0];
+          // The surface is the OL plus any attached TE or wing next to them. Split receivers on the
+          // line (like X) are not part of it, so a contain rush never rails out to them.
+          const olPx = offensePlayers
+            .map((player, index) => ({ id: player.id, px: offensePx[index] }))
+            .filter(({ id }) => ["LT", "LG", "C", "RG", "RT"].includes(id))
+            .map(({ px }) => px)
+            .sort((a, b) => a.x - b.x);
+          const olSpacing = olPx.length >= 2 ? (olPx[olPx.length - 1].x - olPx[0].x) / (olPx.length - 1) : 40;
+          const surface = [...olPx];
+          const others = offensePx.filter((px) => !olPx.includes(px) && px.y > centerPx.y - 40 && px.y < centerPx.y + 8);
+          let grew = true;
+          while (grew) {
+            grew = false;
+            for (const px of others) {
+              if (surface.includes(px)) continue;
+              const left = surface[0].x;
+              const right = surface[surface.length - 1].x;
+              if ((px.x < left && left - px.x <= olSpacing * 1.5) || (px.x > right && px.x - right <= olSpacing * 1.5)) {
+                surface.push(px);
+                surface.sort((a, b) => a.x - b.x);
+                grew = true;
+              }
+            }
+          }
+          // Slant gaps come from players on the line only (an off-ball wing has no gap inside him).
+          const lineRow = surface.filter((px) => Math.abs(px.y - centerPx.y) < 8).map((px) => px.x);
+          if (lineRow.length >= 2) {
+            const target = route.path[route.path.length - 1];
+            const targetX = toPx(target).x;
+            const outward = start.x < centerPx.x ? -1 : 1;
+            const endMan = outward < 0 ? surface[0].x : surface[surface.length - 1].x;
+            if (route.label === "Gap") {
+              // A Gap slant stays in his own gap and attacks the outside lineman of that gap.
+              const slantDir = targetX < start.x ? -1 : 1;
+              const insideIndex = lineRow.findIndex((x, index) => index < lineRow.length - 1 && start.x >= x && start.x <= lineRow[index + 1]);
+              const gap = insideIndex >= 0
+                ? [lineRow[insideIndex], lineRow[insideIndex + 1]]
+                : slantDir > 0 ? [lineRow[lineRow.length - 2], lineRow[lineRow.length - 1]] : [lineRow[0], lineRow[1]];
+              const outsideX = Math.abs(gap[0] - centerPx.x) > Math.abs(gap[1] - centerPx.x) ? gap[0] : gap[1];
+              // Angle in to the outside lineman, then straight up through him to just past the line.
+              return drawThroughLine(route.id, color, [start], { x: outsideX, y: centerPx.y });
+            }
+            let railX: number;
+            if (route.label === "COP" && (start.x - centerPx.x) * outward >= (endMan - centerPx.x) * outward - olSpacing * 0.6) {
+              railX = outward < 0 ? Math.min(start.x, endMan - 22) : Math.max(start.x, endMan + 22);
+            } else {
+              const gaps = lineRow.slice(1).map((x, index) => (x + lineRow[index]) / 2);
+              railX = gaps.reduce((best, x) => (Math.abs(x - targetX) < Math.abs(best - targetX) ? x : best), gaps[0]);
+            }
+            const stepY = centerPx.y + 14;
+            const topY = centerPx.y - 26;
+            const railPoints = stopAtOffense([start, { x: railX, y: Math.min(stepY, start.y - 4) }, { x: railX, y: topY }]);
+            const railTip = railPoints[railPoints.length - 1];
+            const railPrev = railPoints[railPoints.length - 2];
+            const railLength = Math.hypot(railTip.x - railPrev.x, railTip.y - railPrev.y) || 1;
+            const railLine = [...railPoints.slice(0, -1), { x: railTip.x - ((railTip.x - railPrev.x) / railLength) * 6, y: railTip.y - ((railTip.y - railPrev.y) / railLength) * 6 }];
+            return (
+              <g key={route.id}>
+                <path d={pathWithRoundedCorners(railLine, 10)} fill="none" stroke={color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+                {arrowHead(railTip, railPrev, color)}
+              </g>
+            );
+          }
+        }
+        points = stopAtOffense(points);
+        const tip = points[points.length - 1];
+        const prev = points[points.length - 2];
+        const length = Math.hypot(tip.x - prev.x, tip.y - prev.y) || 1;
+        const dir = { x: (tip.x - prev.x) / length, y: (tip.y - prev.y) / length };
+        // Pull the line back under the arrowhead so the tip stays sharp.
+        const linePoints = isZoneDrop ? points : [...points.slice(0, -1), { x: tip.x - dir.x * 6, y: tip.y - dir.y * 6 }];
+        const d = pathWithRoundedCorners(linePoints, 14, route.sharpCorners);
+        return (
+          <g key={route.id}>
+            <path d={d} fill="none" stroke={color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={route.dashed ? "6 5" : undefined} />
+            {isZoneDrop ? (
+              <line x1={tip.x + dir.y * 9} y1={tip.y - dir.x * 9} x2={tip.x - dir.y * 9} y2={tip.y + dir.x * 9} stroke={color} strokeWidth={2.4} strokeLinecap="round" />
+            ) : arrowHead(tip, prev, color)}
+          </g>
+        );
+      }) : null}
+    </svg>
+  );
+}
+
+function PlaybookFieldMarkings({ losY, hashXs, yardUnits, sidelineInset }: {
+  losY: number;
+  hashXs: number[];
+  yardUnits: { offense: number; defense: number };
+  sidelineInset: number;
+}) {
+  const rows: { y: number; yard: number }[] = [];
+  for (let yard = -12; yard <= 25; yard += 1) {
+    if (yard === 0) continue;
+    const y = losY + yard * (yard < 0 ? yardUnits.offense : yardUnits.defense);
+    if (y > 1 && y < 99) rows.push({ y, yard });
+  }
+  const numberRows = rows.filter((row) => row.yard === 5 || row.yard === 15);
+  return (
+    <>
+      {rows.map((row) => (
+        <React.Fragment key={`yd-${row.yard}`}>
+          {row.yard % 5 === 0 ? <div className="absolute h-[1.5px] bg-white/25" style={{ top: `${row.y}%`, left: `${sidelineInset}%`, right: `${sidelineInset}%` }} /> : null}
+          {hashXs.map((x) => (
+            <div key={`h-${x}`} className="absolute h-[2px] w-[14px] -translate-x-1/2 -translate-y-1/2 bg-white/55" style={{ left: `${x}%`, top: `${row.y}%` }} />
+          ))}
+          <div className="absolute h-[2px] w-[9px] -translate-y-1/2 bg-white/40" style={{ left: `${sidelineInset}%`, top: `${row.y}%` }} />
+          <div className="absolute h-[2px] w-[9px] -translate-x-full -translate-y-1/2 bg-white/40" style={{ left: `${100 - sidelineInset}%`, top: `${row.y}%` }} />
+        </React.Fragment>
+      ))}
+      {numberRows.map((row) => (
+        <React.Fragment key={`num-${row.yard}`}>
+          <div className="absolute -translate-x-1/2 -translate-y-1/2 rotate-90 text-[24px] font-semibold tracking-[0.3em] text-white/30" style={{ left: "6.5%", top: `${row.y}%` }}>{row.yard === 5 ? "40" : "30"}</div>
+          <div className="absolute -translate-x-1/2 -translate-y-1/2 -rotate-90 text-[24px] font-semibold tracking-[0.3em] text-white/30" style={{ left: "93.5%", top: `${row.y}%` }}>{row.yard === 5 ? "40" : "30"}</div>
+        </React.Fragment>
+      ))}
+      <div className="absolute bottom-0 top-0 w-[2px] bg-white/75" style={{ left: `${sidelineInset}%` }} />
+      <div className="absolute bottom-0 top-0 w-[2px] -translate-x-full bg-white/75" style={{ left: `${100 - sidelineInset}%` }} />
+      <div className="absolute left-0 right-0 h-[3px] -translate-y-1/2 bg-blue-300" style={{ top: `${losY}%` }} />
+    </>
+  );
+}
+
+// Offense in playbook style: OL are open ovals with the center as a square; skill players are small
+// colored ovals with their letter (QB white, backs blue, Y green, receivers red).
+function PlaybookOffensePlayer({ player, isLineman }: { player: PlayerDot; isLineman: boolean }) {
+  if (isLineman) {
+    return (
+      <div
+        className={`absolute -translate-x-1/2 -translate-y-1/2 border-2 border-white/90 bg-emerald-700 ${player.id === "C" ? "h-[16px] w-[19px]" : "h-[16px] w-[24px] rounded-[50%]"}`}
+        style={{ left: `${player.x}%`, top: `${player.y}%` }}
+      />
+    );
+  }
+  const tone = player.id === "QB"
+    ? "bg-slate-50 text-blue-900"
+    : ["RB", "R", "F", "FB"].includes(player.id)
+      ? "bg-blue-500 text-white"
+      : player.id === "Y"
+        ? "bg-green-500 text-white"
+        : "bg-red-500 text-white";
+  return (
+    <div
+      className={`absolute flex h-[18px] w-[26px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[50%] text-[10px] font-bold leading-none ${tone}`}
+      style={{ left: `${player.x}%`, top: `${player.y}%` }}
+    >
+      {player.id === "QB" ? "Q" : player.id === "RB" ? "R" : player.id}
+    </div>
+  );
+}
+
 function RouteLinesInPixels({ routes, lineStyle, toPercentPoint, annotationScale }: {
   routes: RouteOverlay[];
   lineStyle: Exclude<RouteLineStyle, "current">;
@@ -514,6 +788,61 @@ function RouteLinesInPixels({ routes, lineStyle, toPercentPoint, annotationScale
             ) : (
               <rect x={end.x - (width * 1.1 + 2)} y={end.y - (width * 1.1 + 2)} width={(width * 1.1 + 2) * 2} height={(width * 1.1 + 2) * 2} rx={1.5} fill={route.color} stroke={casing ? casingColor : "none"} strokeWidth={casing} paintOrder="stroke" />
             )}
+          </g>
+        );
+      }) : null}
+      {/* Route name pills, drawn in pixels so they keep their real shape instead of stretching with the field. */}
+      {size.width > 0 ? routes.map((route) => {
+        if (route.labelX === undefined || route.labelY === undefined) return null;
+        const fontSize = Math.max(10, Math.min(14, size.height * 0.0125 * annotationScale * 2.4));
+        const pillHeight = fontSize + 8;
+        const pillWidth = Math.max(pillHeight * 1.6, route.label.length * fontSize * 0.6 + 16);
+        let cx: number;
+        let cy: number;
+        if (route.pathway && route.path.length >= 2) {
+          // Defensive pathways: the pill sits just past the end of the pathway, in line with its last leg.
+          const toPx = (point: { x: number; y: number }) => {
+            const percent = toPercentPoint(point);
+            return { x: (percent.x / 100) * size.width, y: (percent.y / 100) * size.height };
+          };
+          const end = toPx(route.path[route.path.length - 1]);
+          const beforeEnd = toPx(route.path[route.path.length - 2]);
+          const legLength = Math.hypot(end.x - beforeEnd.x, end.y - beforeEnd.y) || 1;
+          const dir = { x: (end.x - beforeEnd.x) / legLength, y: (end.y - beforeEnd.y) / legLength };
+          const reach = Math.abs(dir.x) * (pillWidth / 2) + Math.abs(dir.y) * (pillHeight / 2) + 9;
+          cx = Math.min(size.width - pillWidth / 2 - 2, Math.max(pillWidth / 2 + 2, end.x + dir.x * reach));
+          cy = Math.min(size.height - pillHeight / 2 - 2, Math.max(pillHeight / 2 + 2, end.y + dir.y * reach));
+        } else {
+          // Offensive routes: the pill stays at its set spot below the route.
+          const center = toPercentPoint({ x: route.labelX, y: route.labelY });
+          cx = (center.x / 100) * size.width;
+          cy = (center.y / 100) * size.height;
+        }
+        return (
+          <g key={`label-${route.id}`}>
+            <rect
+              x={cx - pillWidth / 2}
+              y={cy - pillHeight / 2}
+              width={pillWidth}
+              height={pillHeight}
+              rx={pillHeight / 2}
+              fill="rgba(15,23,42,0.82)"
+              stroke={route.color}
+              strokeOpacity={0.7}
+              strokeWidth={1.25}
+            />
+            <text
+              x={cx}
+              y={cy}
+              textAnchor="middle"
+              dominantBaseline="central"
+              fontSize={fontSize}
+              fontWeight={700}
+              letterSpacing="0.02em"
+              fill="white"
+            >
+              {route.label}
+            </text>
           </g>
         );
       }) : null}
@@ -589,6 +918,9 @@ function TrainingField({
   offenseGhostOffset = 0,
   dimOffenseOnAnswers = false,
   largeOffense = false,
+  smallOffense = false,
+  playbook,
+  fieldHashMarkRows,
   letterSkillPlayers = false,
   offenseFeedbackMode,
   lockedOffenseIds = FIXED_OL_IDS as unknown as string[],
@@ -633,6 +965,12 @@ function TrainingField({
   offenseGhostOffset?: number;
   dimOffenseOnAnswers?: boolean;
   largeOffense?: boolean;
+  // Smaller offense circles, for boards that need more room (Blitz).
+  smallOffense?: boolean;
+  // Playbook board style (field markings, offense symbols, notes under defenders, thin pathways).
+  playbook?: PlaybookFieldStyle;
+  // Custom rows (0-100) for the hash tick marks; defaults to the standard rows.
+  fieldHashMarkRows?: number[];
   letterSkillPlayers?: boolean;
   offenseFeedbackMode?: "building" | "checked";
   lockedOffenseIds?: string[];
@@ -656,7 +994,7 @@ function TrainingField({
   const fieldWide = editableDefense || wideFieldMarks;
   const hashXs = fieldHashXs ?? [getHash("left", fieldWide), getHash("right", fieldWide)];
   const losY = maybeFlipY(losReferenceY, flipOffense);
-  const hashMarkRows = [13, 28, 43, 61, 76, 91];
+  const hashMarkRows = fieldHashMarkRows ?? [13, 28, 43, 61, 76, 91];
   const sidelineInset = 1.5;
   const numberInset = 12;
   const annotationScale = compactAnnotations ? 0.72 : 1;
@@ -727,7 +1065,15 @@ function TrainingField({
   const drawLinesInPixels = routeLineStyle !== "current";
   const routeOverlayLayer = routeOverlays.length ? (
     <>
-    {drawLinesInPixels ? (
+    {playbook ? (
+      <PlaybookPathways
+        routes={routeOverlays}
+        toPercentPoint={(point) => ({ x: maybeFlipX(point.x, flipHorizontalPerspective), y: maybeFlipY(point.y, flipOffense) })}
+        defensePlayers={defensePlayers}
+        offensePlayers={offensePlayers}
+        notes={playbook.defenseNotes}
+      />
+    ) : drawLinesInPixels ? (
       <RouteLinesInPixels
         routes={routeOverlays}
         lineStyle={routeLineStyle}
@@ -843,7 +1189,8 @@ function TrainingField({
                   width={routeLabelWidth}
                   height={routeLabelHeight}
                   rx={1.15 * annotationScale}
-                  fill="rgba(15,23,42,0.68)"
+                  fill={drawLinesInPixels ? "transparent" : "rgba(15,23,42,0.68)"}
+                  pointerEvents={drawLinesInPixels && route.pathway ? "none" : undefined}
                   className={onRouteOverlayClick ? "cursor-pointer" : undefined}
                   onPointerDown={(event) => {
                     if (!onRouteOverlayClick || !onMoveRouteOverlay) return;
@@ -873,7 +1220,8 @@ function TrainingField({
                   fontSize={1.25 * annotationScale}
                   letterSpacing="0.04em"
                   fontWeight="700"
-                  fill="white"
+                  fill={drawLinesInPixels ? "transparent" : "white"}
+                  pointerEvents={drawLinesInPixels && route.pathway ? "none" : undefined}
                   className={onRouteOverlayClick ? "cursor-pointer select-none" : undefined}
                   onPointerDown={(event) => {
                     if (!onRouteOverlayClick || !onMoveRouteOverlay) return;
@@ -930,6 +1278,10 @@ function TrainingField({
       }}
     >
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.06),transparent_55%)]" />
+      {playbook ? (
+        <PlaybookFieldMarkings losY={losY} hashXs={hashXs} yardUnits={playbook.yardUnits} sidelineInset={sidelineInset} />
+      ) : (
+      <>
       <div className="absolute bottom-[4%] top-[4%] w-px bg-white/35" style={{ left: `${sidelineInset}%` }} />
       <div className="absolute bottom-[4%] top-[4%] w-px bg-white/35" style={{ left: `${100 - sidelineInset}%` }} />
       <div
@@ -956,6 +1308,8 @@ function TrainingField({
         </React.Fragment>
       ))}
       <div className="absolute left-0 right-0 border-t-2 border-dashed border-white/70" style={{ top: `${losY}%` }} />
+      </>
+      )}
       {yardReferenceLines.map((line) => {
         const sourceY = losReferenceY + line.yards * yardReferenceScale;
         const top = maybeFlipY(sourceY, flipOffense);
@@ -985,7 +1339,7 @@ function TrainingField({
           </React.Fragment>
         );
       })}
-      {getLineXs(editableDefense).map((x, idx) => (
+      {(playbook ? [] : getLineXs(editableDefense)).map((x, idx) => (
         <div key={idx} className="absolute bottom-[10%] top-[10%] w-px bg-sky-200/25" style={{ left: `${x}%` }} />
       ))}
 
@@ -1097,7 +1451,7 @@ function TrainingField({
         const checkedPlayer = showOffenseFeedback && !fixedLineman;
         const incorrect = (!offenseFeedbackMode || checkedPlayer) && incorrectOffenseIds.includes(p.id);
         const canDrag = editableOffense && !lockedOffenseIds.includes(p.id);
-        const opacity = offenseFeedbackMode ? (fixedLineman ? 0.4 : 1) : (dimOffenseOnAnswers ? 0.35 : 1);
+        const opacity = offenseFeedbackMode ? (fixedLineman ? 0.4 : 1) : playbook ? 1 : (dimOffenseOnAnswers ? 0.35 : 1);
         const color = checkedPlayer ? (incorrect ? "bg-red-600" : "bg-green-700") : (incorrect ? "bg-red-500" : letterSkillPlayers ? "bg-blue-900" : undefined);
         return (
           <div
@@ -1112,7 +1466,12 @@ function TrainingField({
               setDrag({ id: p.id, type: "offense" });
             }}
           >
-            {letterSkillPlayers && !fixedLineman ? (
+            {playbook ? (
+              <PlaybookOffensePlayer
+                player={{ ...p, x: maybeFlipX(p.x, flipHorizontalPerspective), y: maybeFlipY(p.y, flipOffense) }}
+                isLineman={fixedLineman}
+              />
+            ) : letterSkillPlayers && !fixedLineman ? (
               // Skill players are drawn as letters; the OL stay circles.
               <PlayerLetter
                 player={{ ...p, x: maybeFlipX(p.x, flipHorizontalPerspective), y: maybeFlipY(p.y, flipOffense) }}
@@ -1125,7 +1484,7 @@ function TrainingField({
                 player={{ ...p, x: maybeFlipX(p.x, flipHorizontalPerspective), y: maybeFlipY(p.y, flipOffense) }}
                 color={color}
                 border={incorrect ? "border-red-300" : undefined}
-                className={`${largeOffense ? "!h-12 !w-12 !text-[13px]" : ""} ${canDrag ? "cursor-grab active:cursor-grabbing" : ""} ${checkedPlayer && incorrect ? "ring-2 ring-red-300" : ""}`}
+                className={`${largeOffense ? "!h-12 !w-12 !text-[13px]" : smallOffense ? "!h-7 !w-7 !text-[9px]" : ""} ${canDrag ? "cursor-grab active:cursor-grabbing" : ""} ${checkedPlayer && incorrect ? "ring-2 ring-red-300" : ""}`}
               />
             )}
           </div>
@@ -1151,11 +1510,28 @@ function TrainingField({
             }}
           >
             <PlayerLetter
-              sublabel={defenseSublabels?.[p.id]}
+              sublabel={playbook ? undefined : defenseSublabels?.[p.id]}
               player={p}
               fill={incorrectDefenseIds.includes(p.id) ? "red" : "white"}
               className={editableDefense ? "cursor-grab active:cursor-grabbing" : onDefenseClick ? "cursor-pointer" : ""}
             />
+            {playbook?.defenseNotes?.[p.id] ? (
+              // Playbook notes: short underlined lines under the letter (assignment, or leverage then depth).
+              <div
+                className="pointer-events-none absolute flex -translate-x-1/2 flex-col items-center"
+                style={{ left: `${clamp(p.x, 5, 95)}%`, top: `calc(${p.y}% + ${PLAYBOOK_NOTE_TOP_PX - 8}px)` }}
+              >
+                {playbook.defenseNotes[p.id].lines.map((line, lineIndex) => (
+                  <span
+                    key={lineIndex}
+                    className="whitespace-nowrap text-[11px] font-semibold italic leading-[13px] underline decoration-1 underline-offset-2 [text-shadow:0_1px_2px_rgba(0,0,0,0.5)]"
+                    style={{ color: playbook.defenseNotes?.[p.id].color ?? "#e6f1fb" }}
+                  >
+                    {line}
+                  </span>
+                ))}
+              </div>
+            ) : null}
           </div>
         );
       })}

@@ -97,8 +97,31 @@ export function buildBlitzBoardShell(
   const fieldCall = boardSpot === "hash" && baseFormation.passStrength !== "left" ? deps.flipCallSide(call) : call;
   const fieldFormation = fieldCall === call ? baseFormation : deps.buildFoothillFormation(fieldCall, true);
   const ballX = boardSpot === "hash" ? getBlitzHash("right") : 50;
-  const horizontalShift = ballX - 50;
-  const shiftX = (player: PlayerDot) => ({ ...player, x: deps.clamp(player.x + horizontalShift, 3, 97) });
+
+  // Slide the board so the ball sits on the hash. Inside the tackles everything moves as-is; outside
+  // them, each side is scaled toward the ball just enough to keep the widest player in bounds. Scaling
+  // (not clamping) keeps relative spacing, so an apex defender stays halfway between his two players.
+  const formationLineXs = deps.getFormationLineXs(fieldFormation);
+  // An attached TE just outside the tackle also stays unscaled so he never crowds the tackle.
+  const tackleOffset = Math.max(50 - formationLineXs[0], formationLineXs[4] - 50) + 8;
+  const OUTER_LIMIT = 95;
+  const widestOffset = (side: Side) => Math.max(
+    tackleOffset,
+    ...fieldFormation.players.map((player) => (side === "right" ? player.x - 50 : 50 - player.x)),
+  );
+  const outsideScale = (side: Side) => {
+    const room = (side === "right" ? OUTER_LIMIT - ballX : ballX - (100 - OUTER_LIMIT)) - tackleOffset;
+    const needed = widestOffset(side) - tackleOffset;
+    return needed > room && needed > 0 ? Math.max(0, room) / needed : 1;
+  };
+  const scaleBySide = { left: outsideScale("left"), right: outsideScale("right") };
+  const shiftX = (player: PlayerDot) => {
+    const offset = player.x - 50;
+    const side: Side = offset >= 0 ? "right" : "left";
+    const distance = Math.abs(offset);
+    const scaled = distance <= tackleOffset ? distance : tackleOffset + (distance - tackleOffset) * scaleBySide[side];
+    return { ...player, x: deps.clamp(ballX + (side === "right" ? scaled : -scaled), 3, 97) };
+  };
   const alignmentLandmarks = deps.getAlignmentLandmarks(fieldFormation);
   const answerKey = deps.getAlignmentAnswerKey(fieldFormation, alignmentLandmarks, frontMode);
   const ySurface = fieldFormation.players.find((player) => player.id === "Y");

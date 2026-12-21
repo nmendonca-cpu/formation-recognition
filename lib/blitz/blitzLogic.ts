@@ -416,8 +416,25 @@ export function isDeepCoverageBlitzPathway(pathwayId: BlitzPathwayId) {
   return ["mof", "tampa_pole", "deep_half_left", "deep_half_right", "match_third_left", "match_third_right", "deep_area_third_left", "deep_area_third_right", "deep_third_left", "deep_third_middle", "deep_third_right", "quarter"].includes(pathwayId);
 }
 
+// Short labels for blitz (pressure) pathways, shown as the note under the blitzer.
+const BLITZ_PRESSURE_LABELS: Partial<Record<BlitzPathwayId, string>> = {
+  a_gap_blitz: "A Gap",
+  weak_a_gap_blitz: "Weak A",
+  c_read_blitz: "C-Read",
+  b_gap_blitz: "B Gap",
+  boundary_b_gap_blitz: "Bnd B",
+  field_b_gap_blitz: "Field B",
+  c_gap_blitz: "C Gap",
+  d_gap_blitz: "D Gap",
+  edge_pressure: "Edge",
+  strong_edge_pressure: "Strong Edge",
+  weak_edge_pressure: "Weak Edge",
+};
+
 export function getBlitzPathwayStroke(pathwayId: BlitzPathwayId, layer?: BlitzPathwayLayer) {
+  // Three levels, three colors: DL green, underneath coverage yellow, third-level (deep) coverage blue.
   if (layer === "dl") return "#39ff88";
+  if (isDeepCoverageBlitzPathway(pathwayId)) return "#60a5fa";
   if (isCoverageBlitzPathway(pathwayId)) return "#f4cf63";
   return "#ef4444";
 }
@@ -539,6 +556,8 @@ const BLITZ_FIELD_WIDE_HASH_X = { left: 20, right: 80 } as const;
 export function getBlitzDeepThirdX(offensePlayers: PlayerDot[], side: Side) {
   const originX = getBlitzOriginX(offensePlayers);
   const ballOnHash = Math.abs(originX - getBlitzHash("left")) < 1.5 || Math.abs(originX - getBlitzHash("right")) < 1.5;
+  // Ball on the hash: the boundary-side deep 1/3 plays right over the numbers.
+  if (ballOnHash && getBlitzBoundarySide(offensePlayers) === side) return BLITZ_FIELD_NUMBERS_X[side];
   const hashX = ballOnHash ? getBlitzHash(side) : BLITZ_FIELD_WIDE_HASH_X[side];
   return getMidpoint(hashX, BLITZ_FIELD_NUMBERS_X[side]);
 }
@@ -895,7 +914,9 @@ export function buildBlitzPathwayOverlay({
     layer === "eyes" && (pathwayId === "deep_third_left" || pathwayId === "deep_third_right")
       ? "Eyes 1/3"
       : pathwayId === "weak_hook" && hasThreeReceiverPassStrength && layer !== "cover2" ? "3 Up" : getBlitzCoverageLabel(pathwayId);
-  const label = coverageLabel || getBlitzDlMovementLabel(defender, offensePlayers, pathwayId, layer, interiorCopDefenderIds);
+  const label = coverageLabel
+    || getBlitzDlMovementLabel(defender, offensePlayers, pathwayId, layer, interiorCopDefenderIds)
+    || (layer !== "dl" ? BLITZ_PRESSURE_LABELS[pathwayId] ?? "" : "");
   const labelPoint = getCoverageLabelPoint();
 
   return {
@@ -1651,6 +1672,33 @@ export function getBlitzTemplateAssignments({
     });
   };
 
+  // 4-4: when exactly one of Mike/Will blitzes, the other one plays the Hole. If a DE is dropping,
+  // he plays a hook instead (keeps his hook if he already has one, else takes the hook away from the DE).
+  const resolveFourFourIlbHole = (inputAssignments: typeof assignments) => {
+    if (frontMode !== "4-4") return inputAssignments;
+    const pressureIds = new Set(inputAssignments
+      .filter((assignment) => assignment.layer === "pressure")
+      .map((assignment) => assignment.defenderId));
+    const mikeBlitz = pressureIds.has("M");
+    const willBlitz = pressureIds.has("W");
+    if (mikeBlitz === willBlitz) return inputAssignments;
+    const coverId = mikeBlitz ? "W" : "M";
+    const droppingDe = inputAssignments.find((assignment) => (
+      (assignment.defenderId === "SDE" || assignment.defenderId === "WDE")
+      && (assignment.pathwayId === "drop_hook" || assignment.pathwayId === "drop_curl_flat")
+    ));
+    const hookAwayFromDe: BlitzPathwayId = droppingDe && defenderSide(droppingDe.defenderId) === strongCoverageSide
+      ? "weak_hook"
+      : "strong_hook";
+
+    return inputAssignments.map((assignment) => {
+      if (assignment.defenderId !== coverId || assignment.layer !== "coverage") return assignment;
+      if (!droppingDe) return { ...assignment, pathwayId: "hole" as BlitzPathwayId };
+      if (assignment.pathwayId === "strong_hook" || assignment.pathwayId === "weak_hook") return assignment;
+      return { ...assignment, pathwayId: hookAwayFromDe };
+    });
+  };
+
   if (callId === "newton" && hasDetachedNumberThreeThreeByOne) runFieldsAutoCheck();
   else if (callId === "newton") runQbNamePressure("Ni", "edge_pressure");
   if (callId === "panthers" && hasDetachedNumberThreeThreeByOne) runBearsAutoCheck();
@@ -1679,7 +1727,7 @@ export function getBlitzTemplateAssignments({
   if (callId === "bucs") runTeamNamePressureWithCop("M", "field_b_gap_blitz", getFieldOrPassStrengthSide());
   if (callId === "tampa_bay") runCityNamePressureWithCop("M", "field_b_gap_blitz", "W", "weak_a_gap_blitz", getFieldOrPassStrengthSide());
 
-  return markLocationThirdsAsEyes(resolveMatchCoverage(resolveDeDropZoneConflicts(resolveHashBoardCoverageSides(resolveFourThreeWallFlatCoverage(resolveFourThreeLocationEyesCoverage(assignments))))));
+  return markLocationThirdsAsEyes(resolveMatchCoverage(resolveDeDropZoneConflicts(resolveHashBoardCoverageSides(resolveFourThreeWallFlatCoverage(resolveFourThreeLocationEyesCoverage(resolveFourFourIlbHole(assignments)))))));
 }
 
 export function buildBlitzTemplateOverlays({
