@@ -1,5 +1,6 @@
 import {
   buildFoothillFormation,
+  getHash,
   type PlayerDot,
   type Side,
 } from "@/lib/formation/formationLogic";
@@ -26,6 +27,8 @@ export type RouteOverlay = {
   strokeWidth?: number;
   dashed?: boolean;
   endCap?: "arrow" | "square" | "circle";
+  // Path point indexes drawn as sharp cuts; every other corner is rounded.
+  sharpCorners?: number[];
 };
 
 export const PASS_CONCEPT_ROUTE_OPTIONS = [
@@ -244,9 +247,44 @@ export const DEFAULT_ROUTE_TEMPLATES: Record<(typeof PASS_CONCEPT_ROUTE_OPTIONS)
   Fadestop: [
     { lateral: 2.2, depth: 4.6 },
     { lateral: 2.4, depth: 15.2 },
-    { lateral: 6.2, depth: 12.4 },
+    // 45 degree comeback toward the sideline: 3 yards back = 4.3 field units across on the 19:9 board.
+    { lateral: 6.7, depth: 12.2 },
   ],
 };
+
+// Which corners of each route are hard cuts (drawn as sharp angles). Every other corner is drawn
+// rounded. Numbers are path point indexes: 0 is the receiver's start and 1 is the first template point.
+export const ROUTE_SHARP_CORNERS: Partial<Record<(typeof PASS_CONCEPT_ROUTE_OPTIONS)[number], number[]>> = {
+  Hitch: [1],
+  Corner: [1],
+  "12 Yard Out": [1],
+  "5 Yard Out": [1],
+  "5 Yard In": [1],
+  Dig: [1],
+  Post: [1],
+  "Matt Curl": [1, 2],
+  Slant: [1],
+  Fadestop: [2],
+};
+
+// Trips (3x1) boards show three routes side by side, so each gets a clearly different color.
+const THREE_BY_ONE_ROUTE_COLORS: Partial<Record<PassConceptPlayerId, string>> = {
+  Z: "#facc15",
+  H: "#f97316",
+  Y: "#38bdf8",
+};
+
+// 2x2 boards show four routes, so each receiver gets its own clearly different color.
+const TWO_BY_TWO_ROUTE_COLORS: Record<PassConceptPlayerId, string> = {
+  X: "#facc15",
+  H: "#f97316",
+  Z: "#38bdf8",
+  Y: "#f8fafc",
+};
+
+export function getRouteSharpCorners(routeName: string) {
+  return ROUTE_SHARP_CORNERS[routeName as keyof typeof ROUTE_SHARP_CORNERS];
+}
 
 export function buildRoutePath(
   player: PlayerDot,
@@ -254,6 +292,8 @@ export function buildRoutePath(
   previewLosY: number,
   yardsToPct: number,
   side: Side,
+  // 2x2 boards have a crosser from each side, so deep crossers finish near the middle instead of the far hash.
+  crossersToMiddle = false,
 ) {
   const start = { x: player.x, y: player.y - 2.2 };
   const outsideDir = side === "right" ? 1 : -1;
@@ -261,14 +301,94 @@ export function buildRoutePath(
   const defaultTemplate = DEFAULT_ROUTE_TEMPLATES[routeName as keyof typeof DEFAULT_ROUTE_TEMPLATES];
   const template = defaultTemplate ?? [{ lateral: 0, depth: 10 }];
 
-  return [
+  const path = [
     start,
     ...template.map((point) => ({
       x: start.x + point.lateral * outsideDir,
       y: atDepth(point.depth),
     })),
   ];
+  const last = path[path.length - 1];
+  if (routeName === "Slant") {
+    // A slant works across to almost the middle of the field (never shorter than its normal length).
+    const middleX = 50 + outsideDir * ROUTE_MIDDLE_STOP;
+    const lateral = Math.max(Math.abs(last.x - start.x), Math.abs(middleX - start.x));
+    last.x = start.x - outsideDir * lateral;
+    // Every slant keeps the same angle, so a wider receiver finishes deeper: two slants on one side run
+    // parallel, with the outside slant above the inside one instead of ending on top of it.
+    const breakDepth = template[0]?.depth ?? 4.2;
+    last.y = atDepth(breakDepth + Math.max(ROUTE_SLANT_MIN_RISE_YARDS, lateral * ROUTE_SLANT_YARDS_PER_UNIT));
+  } else if (ROUTE_BREAK_TARGETS[routeName]) {
+    // Every other breaking route works to a field landmark, and is never made shorter than its template.
+    const routeTarget = ROUTE_BREAK_TARGETS[routeName];
+    const { stretch, climbYardsPerUnit = 0 } = routeTarget;
+    const target = crossersToMiddle && routeTarget.target === "farHash" ? "middle" : routeTarget.target;
+    const targetX = target === "middle"
+      ? 50 + outsideDir * ROUTE_MIDDLE_STOP
+      : target === "nearHash"
+        ? getHash(side)
+        : target === "farHash"
+          ? getHash(side === "right" ? "left" : "right")
+          : side === "right" ? ROUTE_SIDELINE_MAX_X : ROUTE_SIDELINE_MIN_X;
+    if (stretch === "lastPoint") {
+      // Flat breaks (dig, in, out, flat): slide the end of the break across.
+      if (Math.abs(targetX - start.x) > Math.abs(last.x - start.x)) last.x = targetX;
+    } else {
+      // Curved or angled breaks: widen the whole route (or just the break, after the stem) so it ends
+      // at the landmark while keeping its shape.
+      const anchor = stretch === "fromBreak" ? path[1] : start;
+      const factor = Math.max(1, Math.abs(targetX - anchor.x) / (Math.abs(last.x - anchor.x) || 1));
+      const firstIndex = stretch === "fromBreak" ? 2 : 1;
+      path.forEach((point, index) => {
+        if (index < firstIndex) return;
+        const stretchedX = anchor.x + (point.x - anchor.x) * factor;
+        // Deep crossers keep gaining depth as they carry across (capped so they stay on the board).
+        const extraYards = Math.abs(stretchedX - point.x) * climbYardsPerUnit;
+        point.x = stretchedX;
+        point.y = Math.min(atDepth(ROUTE_MAX_DEPTH_YARDS), point.y + extraYards * yardsToPct);
+      });
+    }
+  }
+  if (routeName === "Fadestop") {
+    // A wide receiver near the sideline would have his 45 degree comeback squashed against it, so the
+    // whole stem slides inside far enough for the full comeback to fit.
+    const overflow = side === "right" ? last.x - ROUTE_SIDELINE_MAX_X : ROUTE_SIDELINE_MIN_X - last.x;
+    if (overflow > 0) {
+      path.forEach((point, index) => {
+        if (index > 0) point.x -= outsideDir * overflow;
+      });
+    }
+  }
+  // Keep every route inside the sidelines.
+  return path.map((point) => ({ ...point, x: Math.min(ROUTE_SIDELINE_MAX_X, Math.max(ROUTE_SIDELINE_MIN_X, point.x)) }));
 }
+
+// Field landmarks routes break to (field x, 0-100): out-breakers finish near the sideline, slants stop
+// just short of the middle of the field.
+const ROUTE_SIDELINE_MIN_X = 5;
+const ROUTE_SIDELINE_MAX_X = 95;
+const ROUTE_MIDDLE_STOP = 4;
+// Slant angle: yards gained upfield per field unit across, with a minimum rise for short slants.
+const ROUTE_SLANT_YARDS_PER_UNIT = 0.22;
+const ROUTE_SLANT_MIN_RISE_YARDS = 4.5;
+// Where each breaking route finishes, and how it stretches to get there:
+// lastPoint = slide the end of a flat break; fromStart = widen the whole route; fromBreak = widen only
+// the break after a vertical stem. Hitch, Curl, Fade, Seam, Wheel and Fadestop keep their templates.
+// climbYardsPerUnit: extra depth per field unit of added width (deep crossers keep climbing).
+const ROUTE_MAX_DEPTH_YARDS = 24;
+const ROUTE_BREAK_TARGETS: Record<string, { target: "middle" | "nearHash" | "farHash" | "sideline"; stretch: "lastPoint" | "fromStart" | "fromBreak"; climbYardsPerUnit?: number }> = {
+  Dig: { target: "middle", stretch: "lastPoint" },
+  "5 Yard In": { target: "middle", stretch: "lastPoint" },
+  // A post aims at the hash marks on its own side, at the top of the board.
+  Post: { target: "nearHash", stretch: "fromBreak" },
+  Bender: { target: "farHash", stretch: "fromStart", climbYardsPerUnit: 0.22 },
+  "Shallow Cross": { target: "farHash", stretch: "fromStart" },
+  "Quick Out": { target: "sideline", stretch: "lastPoint" },
+  "5 Yard Out": { target: "sideline", stretch: "lastPoint" },
+  "12 Yard Out": { target: "sideline", stretch: "lastPoint" },
+  Flat: { target: "sideline", stretch: "lastPoint" },
+  Corner: { target: "sideline", stretch: "fromBreak" },
+};
 
 export function buildTwoByTwoPassConceptPreview(
   frontsideConcept: TwoByTwoConcept,
@@ -303,32 +423,36 @@ export function buildTwoByTwoPassConceptPreview(
     {
       id: `${frontsideConcept.id}-x-${routesByPlayer.X.toLowerCase().replace(/\s+/g, "-")}`,
       label: routesByPlayer.X,
-      color: "#f6d36b",
-      path: buildRoutePath(byId.X, routesByPlayer.X, previewLosY, yardsToPct, "right"),
+      color: TWO_BY_TWO_ROUTE_COLORS.X,
+      path: buildRoutePath(byId.X, routesByPlayer.X, previewLosY, yardsToPct, "right", true),
+      sharpCorners: getRouteSharpCorners(routesByPlayer.X),
       labelX: byId.X.x,
       labelY: byId.X.y - 8.5,
     },
     {
       id: `${frontsideConcept.id}-h-${routesByPlayer.H.toLowerCase().replace(/\s+/g, "-")}`,
       label: routesByPlayer.H,
-      color: "#f2b35d",
-      path: buildRoutePath(byId.H, routesByPlayer.H, previewLosY, yardsToPct, "right"),
+      color: TWO_BY_TWO_ROUTE_COLORS.H,
+      path: buildRoutePath(byId.H, routesByPlayer.H, previewLosY, yardsToPct, "right", true),
+      sharpCorners: getRouteSharpCorners(routesByPlayer.H),
       labelX: byId.H.x,
       labelY: byId.H.y - 8.5,
     },
     {
       id: `${backsideConcept.id}-y-${routesByPlayer.Y.toLowerCase().replace(/\s+/g, "-")}`,
       label: routesByPlayer.Y,
-      color: "#7be0d4",
-      path: buildRoutePath(byId.Y, routesByPlayer.Y, previewLosY, yardsToPct, "left"),
+      color: TWO_BY_TWO_ROUTE_COLORS.Y,
+      path: buildRoutePath(byId.Y, routesByPlayer.Y, previewLosY, yardsToPct, "left", true),
+      sharpCorners: getRouteSharpCorners(routesByPlayer.Y),
       labelX: byId.Y.x,
       labelY: byId.Y.y - 8.5,
     },
     {
       id: `${backsideConcept.id}-z-${routesByPlayer.Z.toLowerCase().replace(/\s+/g, "-")}`,
       label: routesByPlayer.Z,
-      color: "#89c6ff",
-      path: buildRoutePath(byId.Z, routesByPlayer.Z, previewLosY, yardsToPct, "left"),
+      color: TWO_BY_TWO_ROUTE_COLORS.Z,
+      path: buildRoutePath(byId.Z, routesByPlayer.Z, previewLosY, yardsToPct, "left", true),
+      sharpCorners: getRouteSharpCorners(routesByPlayer.Z),
       labelX: byId.Z.x,
       labelY: byId.Z.y - 8.5,
     },
@@ -394,10 +518,9 @@ export function buildThreeByOnePassConceptPreview(
     id: `${concept.id}-${playerId.toLowerCase()}-${String(concept.routes[playerId]).toLowerCase().replace(/\s+/g, "-")}`,
     label: String(concept.routes[playerId]),
     color:
-      playerId === "Z" ? "#f6d36b"
-      : playerId === "H" ? "#f2b35d"
-      : "#89c6ff",
+      THREE_BY_ONE_ROUTE_COLORS[playerId] ?? "#f6d36b",
     path: buildRoutePath(byId[playerId], String(concept.routes[playerId]), previewLosY, yardsToPct, "right"),
+    sharpCorners: getRouteSharpCorners(String(concept.routes[playerId])),
     labelX: byId[playerId].x,
     labelY: byId[playerId].y - 8.5,
   }));
@@ -461,10 +584,10 @@ export function buildPassConceptQuizRoutePreview(
       id: `quiz-preview-${playerId}-${selectedRoute.toLowerCase().replace(/\s+/g, "-")}`,
       label: selectedRoute,
       color:
-        playerId === "X" || playerId === "Z" ? "#f6d36b"
-        : playerId === "H" ? "#f2b35d"
-        : "#89c6ff",
-      path: buildRoutePath(player, selectedRoute, passConceptPreview.losY, 3, side),
+        passConceptPreview.boardKind === "3x1" ? THREE_BY_ONE_ROUTE_COLORS[playerId] ?? "#f6d36b"
+        : TWO_BY_TWO_ROUTE_COLORS[playerId],
+      path: buildRoutePath(player, selectedRoute, passConceptPreview.losY, 3, side, passConceptPreview.boardKind === "2x2"),
+      sharpCorners: getRouteSharpCorners(selectedRoute),
       labelX: player.x,
       labelY: player.y - 8.5,
     }];

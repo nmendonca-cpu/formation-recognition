@@ -29,7 +29,10 @@ import {
   type Side,
 } from "@/lib/formation/formationLogic";
 
-export function getAlignmentLandmarks(formation: FormationMeta): Landmark[] {
+// 4-3 BS depth: about 9 yards off the LOS (field units are ~5.2 per yard).
+export const FOUR_THREE_BS_Y = LOS_Y + 9 * 5.2;
+
+export function getAlignmentLandmarks(formation: FormationMeta, frontMode?: FrontMode): Landmark[] {
 
   const offense = formation.players;
   const skill = offense.filter((p) => isEligibleSkillPlayer(p));
@@ -397,6 +400,14 @@ export function getAlignmentLandmarks(formation: FormationMeta): Landmark[] {
   push("db-right-hash", xs[3], DB_Y, "Hash", "db");
   push("db-right-edge", xs[4], DB_Y, "Edge", "db");
 
+  // In the 4-3 the BS plays closer to the LOS, so his deep landmarks (pass-away side) sit at 9 yards.
+  if (frontMode === "4-3") {
+    const passAway: Side = formation.passStrength === "left" ? "right" : "left";
+    points.forEach((point) => {
+      const onPassAwaySide = passAway === "left" ? point.x < 50 : point.x > 50;
+      if (point.layer === "db" && Math.abs(point.y - DB_Y) < 0.5 && onPassAwaySide) point.y = FOUR_THREE_BS_Y;
+    });
+  }
   return dedupeLandmarks(points);
 }
 
@@ -697,7 +708,7 @@ export function getAlignmentSpecialCases(formation: FormationMeta, frontMode: Fr
   }
 
   if (formation.name.includes("Empty") && is32) {
-    notes.push("3x2 Empty: Ni on #2 WR, Will 50T weak, Mike 6T/70T or apex.");
+    notes.push(frontMode === "4-3" ? "3x2 Empty (4-3): Ni on #2 WR, Mike 50T to the 3 side, Will 40T to the 2 side." : "3x2 Empty: Ni on #2 WR, Will 50T weak, Mike 6T/70T or apex.");
     notes.push("Empty: BS inside #2 weak.");
   }
 
@@ -963,6 +974,20 @@ export function getAlignmentAnswerKey(formation: FormationMeta, landmarks: Landm
     answer.W = { x: spot.x, y: spot.y };
   }
 
+  // 4-3 vs 3x2 Empty: Mike 50T to the three-receiver side, Will 40T to the two-receiver side.
+  if (frontMode === "4-3" && formation.name.includes("Empty")) {
+    const leftCount = findTrueEligiblesOnSide(formation, "left").length;
+    const rightCount = findTrueEligiblesOnSide(formation, "right").length;
+    const threeSide: Side | null = leftCount === 3 && rightCount === 2 ? "left" : rightCount === 3 && leftCount === 2 ? "right" : null;
+    if (threeSide) {
+      const twoSide: Side = threeSide === "left" ? "right" : "left";
+      const mike50 = findLandmarkByLabel(landmarks, "lb", "50T", threeSide);
+      const will40 = findLandmarkByLabel(landmarks, "lb", "40T", twoSide);
+      if (mike50) answer.M = { x: mike50.x, y: mike50.y };
+      if (will40) answer.W = { x: will40.x, y: will40.y };
+    }
+  }
+
   const applyOverhangRule = (side: Side, targetId: "Ni" | "BS") => {
     const sideBunch = isBunchFamilyOnSide(formation, side) ? getBunchNumberedReceivers(formation, side) : null;
     const sideSlot = getSlotReceiver(formation, side);
@@ -1161,6 +1186,9 @@ export function getAlignmentAnswerKey(formation: FormationMeta, landmarks: Landm
       if (edge) answer.BS = { x: edge.x, y: edge.y };
     }
   }
+
+  // 4-3: the BS always plays about 9 yards deep.
+  if (frontMode === "4-3" && answer.BS && Math.abs(answer.BS.y - DB_Y) < 0.5) answer.BS = { x: answer.BS.x, y: FOUR_THREE_BS_Y };
 
   return answer;
 }

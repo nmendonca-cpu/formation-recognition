@@ -97,6 +97,8 @@ export type RouteOverlay = {
   strokeWidth?: number;
   dashed?: boolean;
   endCap?: RunFitLineEnd;
+  // Path point indexes drawn as sharp cuts; every other corner is rounded.
+  sharpCorners?: number[];
   pathway?: {
     defenderId: string;
     pathwayId: BlitzPathwayId;
@@ -414,8 +416,25 @@ export function isDeepCoverageBlitzPathway(pathwayId: BlitzPathwayId) {
   return ["mof", "tampa_pole", "deep_half_left", "deep_half_right", "match_third_left", "match_third_right", "deep_area_third_left", "deep_area_third_right", "deep_third_left", "deep_third_middle", "deep_third_right", "quarter"].includes(pathwayId);
 }
 
+// Short labels for blitz (pressure) pathways, shown as the note under the blitzer.
+const BLITZ_PRESSURE_LABELS: Partial<Record<BlitzPathwayId, string>> = {
+  a_gap_blitz: "A Gap",
+  weak_a_gap_blitz: "Weak A",
+  c_read_blitz: "C-Read",
+  b_gap_blitz: "B Gap",
+  boundary_b_gap_blitz: "Bnd B",
+  field_b_gap_blitz: "Field B",
+  c_gap_blitz: "C Gap",
+  d_gap_blitz: "D Gap",
+  edge_pressure: "Edge",
+  strong_edge_pressure: "Strong Edge",
+  weak_edge_pressure: "Weak Edge",
+};
+
 export function getBlitzPathwayStroke(pathwayId: BlitzPathwayId, layer?: BlitzPathwayLayer) {
+  // Three levels, three colors: DL green, underneath coverage yellow, third-level (deep) coverage blue.
   if (layer === "dl") return "#39ff88";
+  if (isDeepCoverageBlitzPathway(pathwayId)) return "#60a5fa";
   if (isCoverageBlitzPathway(pathwayId)) return "#f4cf63";
   return "#ef4444";
 }
@@ -537,6 +556,8 @@ const BLITZ_FIELD_WIDE_HASH_X = { left: 20, right: 80 } as const;
 export function getBlitzDeepThirdX(offensePlayers: PlayerDot[], side: Side) {
   const originX = getBlitzOriginX(offensePlayers);
   const ballOnHash = Math.abs(originX - getBlitzHash("left")) < 1.5 || Math.abs(originX - getBlitzHash("right")) < 1.5;
+  // Ball on the hash: the boundary-side deep 1/3 plays right over the numbers.
+  if (ballOnHash && getBlitzBoundarySide(offensePlayers) === side) return BLITZ_FIELD_NUMBERS_X[side];
   const hashX = ballOnHash ? getBlitzHash(side) : BLITZ_FIELD_WIDE_HASH_X[side];
   return getMidpoint(hashX, BLITZ_FIELD_NUMBERS_X[side]);
 }
@@ -720,6 +741,12 @@ export function buildBlitzPathwayOverlay({
     { x: getMidpoint(defender.x, targetX), y: getMidpoint(defender.y, losY) },
     { x: targetX, y: losY - 4 },
   ];
+  // Interior (A/B gap) blitzes are vertical: angle to the gap, then finish straight up through the LOS.
+  const makeVerticalPressurePath = (targetX: number) => [
+    { x: defender.x, y: defender.y },
+    { x: targetX, y: losY + 5 },
+    { x: targetX, y: losY - 4 },
+  ];
   const makeEdgePressurePath = (edgeLaneXRaw: number, edgeSide: Side = side) => {
     const awayFromCenter = edgeSide === "left" ? -1 : 1;
     const edgeLaneX = clamp(edgeLaneXRaw, 3, 97);
@@ -766,7 +793,7 @@ export function buildBlitzPathwayOverlay({
     path = makePressurePath(centerX);
   } else if (pathwayId === "a_gap_blitz" || pathwayId === "weak_a_gap_blitz") {
     const gapSide = pathwayId === "weak_a_gap_blitz" ? runWeak : side;
-    path = makePressurePath(getBlitzGapTargetX(offensePlayers, "A", gapSide));
+    path = makeVerticalPressurePath(getBlitzGapTargetX(offensePlayers, "A", gapSide));
   } else if (pathwayId === "b_gap_blitz" || pathwayId === "boundary_b_gap_blitz" || pathwayId === "field_b_gap_blitz") {
     const boundary = getBlitzBoundarySide(offensePlayers);
     const targetSide = pathwayId === "boundary_b_gap_blitz"
@@ -776,7 +803,7 @@ export function buildBlitzPathwayOverlay({
           ? boundary === "left" ? "right" : "left"
           : passStrength
         : side;
-    path = makePressurePath(getBlitzGapTargetX(offensePlayers, "B", targetSide));
+    path = makeVerticalPressurePath(getBlitzGapTargetX(offensePlayers, "B", targetSide));
   } else if (pathwayId === "c_gap_blitz") {
     path = makePressurePath(getBlitzGapTargetX(offensePlayers, "C", side));
   } else if (pathwayId === "d_gap_blitz") {
@@ -893,7 +920,9 @@ export function buildBlitzPathwayOverlay({
     layer === "eyes" && (pathwayId === "deep_third_left" || pathwayId === "deep_third_right")
       ? "Eyes 1/3"
       : pathwayId === "weak_hook" && hasThreeReceiverPassStrength && layer !== "cover2" ? "3 Up" : getBlitzCoverageLabel(pathwayId);
-  const label = coverageLabel || getBlitzDlMovementLabel(defender, offensePlayers, pathwayId, layer, interiorCopDefenderIds);
+  const label = coverageLabel
+    || getBlitzDlMovementLabel(defender, offensePlayers, pathwayId, layer, interiorCopDefenderIds)
+    || (layer !== "dl" ? BLITZ_PRESSURE_LABELS[pathwayId] ?? "" : "");
   const labelPoint = getCoverageLabelPoint();
 
   return {
@@ -1649,6 +1678,33 @@ export function getBlitzTemplateAssignments({
     });
   };
 
+  // 4-4: when exactly one of Mike/Will blitzes, the other one plays the Hole. If a DE is dropping,
+  // he plays a hook instead (keeps his hook if he already has one, else takes the hook away from the DE).
+  const resolveFourFourIlbHole = (inputAssignments: typeof assignments) => {
+    if (frontMode !== "4-4") return inputAssignments;
+    const pressureIds = new Set(inputAssignments
+      .filter((assignment) => assignment.layer === "pressure")
+      .map((assignment) => assignment.defenderId));
+    const mikeBlitz = pressureIds.has("M");
+    const willBlitz = pressureIds.has("W");
+    if (mikeBlitz === willBlitz) return inputAssignments;
+    const coverId = mikeBlitz ? "W" : "M";
+    const droppingDe = inputAssignments.find((assignment) => (
+      (assignment.defenderId === "SDE" || assignment.defenderId === "WDE")
+      && (assignment.pathwayId === "drop_hook" || assignment.pathwayId === "drop_curl_flat")
+    ));
+    const hookAwayFromDe: BlitzPathwayId = droppingDe && defenderSide(droppingDe.defenderId) === strongCoverageSide
+      ? "weak_hook"
+      : "strong_hook";
+
+    return inputAssignments.map((assignment) => {
+      if (assignment.defenderId !== coverId || assignment.layer !== "coverage") return assignment;
+      if (!droppingDe) return { ...assignment, pathwayId: "hole" as BlitzPathwayId };
+      if (assignment.pathwayId === "strong_hook" || assignment.pathwayId === "weak_hook") return assignment;
+      return { ...assignment, pathwayId: hookAwayFromDe };
+    });
+  };
+
   if (callId === "newton" && hasDetachedNumberThreeThreeByOne) runFieldsAutoCheck();
   else if (callId === "newton") runQbNamePressure("Ni", "edge_pressure");
   if (callId === "panthers" && hasDetachedNumberThreeThreeByOne) runBearsAutoCheck();
@@ -1677,7 +1733,93 @@ export function getBlitzTemplateAssignments({
   if (callId === "bucs") runTeamNamePressureWithCop("M", "field_b_gap_blitz", getFieldOrPassStrengthSide());
   if (callId === "tampa_bay") runCityNamePressureWithCop("M", "field_b_gap_blitz", "W", "weak_a_gap_blitz", getFieldOrPassStrengthSide());
 
-  return markLocationThirdsAsEyes(resolveMatchCoverage(resolveDeDropZoneConflicts(resolveHashBoardCoverageSides(resolveFourThreeWallFlatCoverage(resolveFourThreeLocationEyesCoverage(assignments))))));
+  // 6-man (Location) pressures: each interior blitzer takes the A/B gap closest to him that no DL
+  // occupies after the slants. Gaps are numbered left to right along the OL:
+  // 0 outside LT, 1 left B, 2 left A, 3 right A, 4 right B, 5 outside RT.
+  const resolveLocationInteriorGaps = (inputAssignments: typeof assignments) => {
+    if (getBlitzCallType(callId) !== "location_name") return inputAssignments;
+    const lineXs = ["LT", "LG", "C", "RG", "RT"].map((id) => offensePlayers.find((player) => player.id === id)?.x);
+    if (lineXs.some((x) => x === undefined)) return inputAssignments;
+    const line = lineXs as number[];
+    const gapCenterX = (gap: number) => (line[gap - 1] + line[gap]) / 2;
+    // A defender in a gap gets that gap; head-up on a lineman, he sits between two gaps.
+    const alignedGap = (x: number): { gap: number } | { lineman: number } => {
+      const headUp = line.findIndex((lineX) => Math.abs(lineX - x) < 1);
+      if (headUp >= 0) return { lineman: headUp };
+      const gap = line.findIndex((lineX) => x < lineX);
+      return { gap: gap === -1 ? 5 : gap };
+    };
+    const occupied = new Set<number>();
+    inputAssignments.forEach((assignment) => {
+      if (assignment.layer !== "dl" && !["N", "T", "SDE", "WDE"].includes(assignment.defenderId)) return;
+      const defender = defensePlayers.find((player) => player.id === assignment.defenderId);
+      if (!defender) return;
+      const aligned = alignedGap(defender.x);
+      const pathwayId = assignment.pathwayId;
+      const awayFromCenter = defender.x < originX ? -1 : 1;
+      if (pathwayId === "b_gap_blitz") {
+        occupied.add(awayFromCenter < 0 ? 1 : 4);
+        return;
+      }
+      const slant = pathwayId.match(/^(one|two)_gap_slant_(left|right)$/);
+      if (!slant) return;
+      const direction = slant[2] === "left" ? -1 : 1;
+      const steps = slant[1] === "two" ? 2 : 1;
+      // A 3T slanting out (Gap) and a Nose slanting to the center (C-read) stay in their gap.
+      const staysInGap = (defender.id === "T" && direction === awayFromCenter) || (defender.id === "N" && direction === -awayFromCenter);
+      const firstGap = "gap" in aligned ? aligned.gap : direction < 0 ? aligned.lineman : aligned.lineman + 1;
+      const moves = "gap" in aligned ? (staysInGap ? 0 : steps) : (staysInGap ? 0 : steps - 1);
+      occupied.add(firstGap + direction * moves);
+    });
+    const boundary = getBlitzBoundarySide(offensePlayers);
+    const fieldOrStrength: Side = boundary ? boundary === "left" ? "right" : "left" : passStrength;
+    const boundaryOrAway: Side = boundary ?? passAway;
+    const runWeakSide: Side = (runStrength ?? passStrength) === "left" ? "right" : "left";
+    const interiorPressure = new Set<BlitzPathwayId>(["a_gap_blitz", "weak_a_gap_blitz", "b_gap_blitz", "boundary_b_gap_blitz", "field_b_gap_blitz"]);
+    // The existing pathway that sends this defender to the gap, if one exists.
+    const pathwayForGap = (gap: number, side: Side): BlitzPathwayId | null => {
+      const gapSide: Side = gap <= 2 ? "left" : "right";
+      if (gap === 2 || gap === 3) return gapSide === side ? "a_gap_blitz" : gapSide === runWeakSide ? "weak_a_gap_blitz" : null;
+      if (gapSide === side) return "b_gap_blitz";
+      if (gapSide === fieldOrStrength) return "field_b_gap_blitz";
+      return gapSide === boundaryOrAway ? "boundary_b_gap_blitz" : null;
+    };
+    const blitzers = inputAssignments
+      .filter((assignment) => assignment.layer === "pressure" && interiorPressure.has(assignment.pathwayId))
+      .map((assignment) => ({ assignment, defender: defensePlayers.find((player) => player.id === assignment.defenderId) }))
+      .filter((entry): entry is { assignment: typeof entry.assignment; defender: PlayerDot } => Boolean(entry.defender));
+    // With more than one interior blitzer, pick the open gaps that give the shortest total travel,
+    // so one blitzer never takes the gap next to a teammate and sends him across the formation.
+    const chosen = new Map<string, BlitzPathwayId>();
+    let best: { cost: number; gaps: number[] } | null = null;
+    const search = (index: number, taken: number[], cost: number) => {
+      if (index === blitzers.length) {
+        if (!best || cost < best.cost) best = { cost, gaps: [...taken] };
+        return;
+      }
+      const defender = blitzers[index].defender;
+      const side: Side = defender.x < originX ? "left" : "right";
+      [1, 2, 3, 4].forEach((gap) => {
+        if (occupied.has(gap) || taken.includes(gap) || !pathwayForGap(gap, side)) return;
+        search(index + 1, [...taken, gap], cost + Math.abs(gapCenterX(gap) - defender.x));
+      });
+    };
+    search(0, [], 0);
+    const bestGaps = (best as { cost: number; gaps: number[] } | null)?.gaps;
+    if (bestGaps) {
+      blitzers.forEach(({ defender }, index) => {
+        const side: Side = defender.x < originX ? "left" : "right";
+        chosen.set(defender.id, pathwayForGap(bestGaps[index], side) as BlitzPathwayId);
+      });
+    }
+    return inputAssignments.map((assignment) => (
+      chosen.has(assignment.defenderId) && assignment.layer === "pressure" && interiorPressure.has(assignment.pathwayId)
+        ? { ...assignment, pathwayId: chosen.get(assignment.defenderId) as BlitzPathwayId }
+        : assignment
+    ));
+  };
+
+  return markLocationThirdsAsEyes(resolveMatchCoverage(resolveDeDropZoneConflicts(resolveHashBoardCoverageSides(resolveFourThreeWallFlatCoverage(resolveFourThreeLocationEyesCoverage(resolveFourFourIlbHole(resolveLocationInteriorGaps(assignments))))))));
 }
 
 export function buildBlitzTemplateOverlays({

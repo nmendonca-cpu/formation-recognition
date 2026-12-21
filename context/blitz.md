@@ -3,10 +3,11 @@
 - Fronts: `4-4`, `4-3`. Ball spot: `MOF`, `Hash` (hash = field/boundary logic; D shifts with center).
 - Call = Last Name (4-man, DE drops) / Team (5-man, no drop) / Location (6-man).
 - Families: Newton/Panthers/Carolina, Fields/Bears/Chicago, Brees/Saints/NOLA, Bradshaw/Steelers/Pitt, Carr/Raiders/Oakland, Allen/Bills/Buffalo, Brady/Patriots/Boston, Fitz/Bucs/Tampa Bay.
-- Colors: DL slant green, pressure red, underneath yellow, deep purple.
+- Colors: DL slant green, pressure red, underneath yellow, deep (3rd level) blue.
 - New path on a player replaces the old one.
 
 ## Special rules
+- 6-man (Location) pressures: every interior blitzer takes the A/B gap closest to him that no DL occupies after slants (3T Gap slant and Nose C-read stay in their gap; Step/Stick move one gap). With two interior blitzers, use the open gaps with the shortest total travel. This overrides the named A/B gaps below for Location calls.
 - Newton → Fields behavior only vs detached #3 in 3x1.
 - FS `MOF` path always points to board bottom.
 - Hash boundary `C/F`: near numbers, discussed depth.

@@ -556,6 +556,7 @@ export function FormationBoard(props: any) {
                     flipOffense
                     offenseShiftY={14}
                     letterSkillPlayers
+                    playbook={{ yardUnits: { offense: 5.2, defense: 5.2 }, offenseSize: "large" }}
                     flipHorizontalPerspective
                     onMoveOffense={offenseBuildViewMode === "quiz" ? moveOffense : undefined}
                     incorrectOffenseIds={offenseBuildViewMode === "quiz" && showOffenseCheck ? offenseCheck.incorrectIds : []}

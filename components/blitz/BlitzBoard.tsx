@@ -26,6 +26,7 @@ import {
   getBlitzPathwayLabel,
   getBlitzPathwayMetaFromOverlay,
   getBlitzOriginX,
+  isDeepCoverageBlitzPathway,
   type BlitzBaseBoardId,
   type BlitzBoardSpot,
   type BlitzCallFamilyId,
@@ -96,6 +97,60 @@ type RouteOverlay = {
     layer?: BlitzPathwayLayer;
   };
 };
+
+// How much of each depth (from the LOS) the Blitz field shows: under 1 squeezes the board vertically.
+const BLITZ_DEPTH_SCALE = 0.87;
+// Playbook-style layout: the LOS sits high on the field (0-100) with the offense packed tight above it,
+// leaving most of the field for the defense and its pathways.
+const BLITZ_DISPLAY_LOS_Y = 24;
+const BLITZ_OFFENSE_DEPTH_SCALE = 0.66;
+// Raw field units per yard, used for playbook yard lines and hash ticks.
+const BLITZ_UNITS_PER_YARD = 5.2;
+// Deep coverage pathways always show at least this much depth (0-100 field units) past their start.
+const BLITZ_MIN_DEEP_PATH_DEPTH = 11;
+// Distance (0-100 field units) between hash rows on the Blitz field. Bigger = fewer rows, more zoomed-in look.
+const BLITZ_HASH_ROW_SPACING = 22;
+
+// Field units to pixels on the reference 800 x 378 field (same as scripts/check-overlaps.mjs).
+const BLITZ_FIELD_PX = { x: 8, y: 3.78 };
+// Field units between a tackle and a tight surface (attached TE or wing) in the playbook drawing.
+const BLITZ_TIGHT_SURFACE_GAP = 4.6;
+// Note text under a defender uses his pathway color, lightened where it is hard to read on the green field.
+const BLITZ_NOTE_TEXT_COLORS: Record<string, string> = { "#ef4444": "#fca5a5" };
+// Offense circle radius plus a little clearance, in reference pixels (28px circles on a ~1120px field).
+const BLITZ_OFFENSE_CIRCLE_RADIUS_PX = 11;
+
+// Cuts a pathway where it first runs into an offensive player's circle, so it stops at the circumference.
+function stopPathAtOffenseCircles(path: { x: number; y: number }[], offensePlayers: { x: number; y: number }[]) {
+  const r = BLITZ_OFFENSE_CIRCLE_RADIUS_PX;
+  for (let i = 1; i < path.length; i += 1) {
+    const a = { x: path[i - 1].x * BLITZ_FIELD_PX.x, y: path[i - 1].y * BLITZ_FIELD_PX.y };
+    const b = { x: path[i].x * BLITZ_FIELD_PX.x, y: path[i].y * BLITZ_FIELD_PX.y };
+    const d = { x: b.x - a.x, y: b.y - a.y };
+    const segLenSq = d.x * d.x + d.y * d.y;
+    if (segLenSq < 1e-6) continue;
+    let firstHit = Infinity;
+    offensePlayers.forEach((player) => {
+      const c = { x: player.x * BLITZ_FIELD_PX.x, y: player.y * BLITZ_FIELD_PX.y };
+      const f = { x: a.x - c.x, y: a.y - c.y };
+      const bq = 2 * (f.x * d.x + f.y * d.y);
+      const cq = f.x * f.x + f.y * f.y - r * r;
+      if (cq <= 0) return; // segment starts inside this circle; leave it alone
+      const disc = bq * bq - 4 * segLenSq * cq;
+      if (disc < 0) return;
+      const t = (-bq - Math.sqrt(disc)) / (2 * segLenSq);
+      if (t >= 0 && t <= 1) firstHit = Math.min(firstHit, t);
+    });
+    if (firstHit !== Infinity) {
+      const cut = {
+        x: path[i - 1].x + (path[i].x - path[i - 1].x) * firstHit,
+        y: path[i - 1].y + (path[i].y - path[i - 1].y) * firstHit,
+      };
+      return [...path.slice(0, i), cut];
+    }
+  }
+  return path;
+}
 
 type FieldTag = {
   id: string;
@@ -230,9 +285,9 @@ export function BlitzBoard({
       && (board.boardSpot ?? "mof") === selectedBlitzBoardSpot
     ))
   ), [blitzSavedBoards, savedCallId, selectedBlitzBoardSpot, selectedBlitzFrontMode]);
-  const savedFormationOptions = BLITZ_BASE_BOARD_OPTIONS.filter((option) => (
-    isAdmin || matchingSavedBoards.some((board) => board.baseBoardId === option.value)
-  ));
+  // Every formation is listed for everyone: a saved board loads if one exists, otherwise the
+  // auto-built answer key from the Blitz logic is shown.
+  const savedFormationOptions = BLITZ_BASE_BOARD_OPTIONS;
   const showSavedBoardStatus = Boolean(savedCallId && savedFormationPick)
     && savedCallId === selectedBlitzCallId && savedFormationPick === selectedBlitzBaseBoardId;
   const selectedStructuredBlitzBoard = matchingSavedBoards.find((board) => board.baseBoardId === savedFormationPick);
@@ -552,6 +607,86 @@ export function BlitzBoard({
       ? showBlitzQuizAnswerKey ? answerKeyOverlays : [...blitzQuizPreviewOverlays, ...blitzQuizWrongOverlays]
       : blitzDisplayOverlays
   ), [answerKeyOverlays, blitzDisplayOverlays, blitzQuizPreviewOverlays, blitzQuizWrongOverlays, blitzViewMode, showBlitzQuizAnswerKey]);
+
+  // Display-only depth squeeze: pull every depth toward the LOS so deep DB pathways have room
+  // at the bottom of the field. Hash rows are set separately (BLITZ_HASH_ROW_SPACING).
+  const blitzFieldDisplay = useMemo(() => {
+    const losY = blitzPreview.losY;
+    const displayLosY = BLITZ_DISPLAY_LOS_Y;
+    const squeezeY = (y: number) => (
+      y < losY
+        ? displayLosY - (losY - y) * BLITZ_OFFENSE_DEPTH_SCALE
+        : displayLosY + (y - losY) * BLITZ_DEPTH_SCALE
+    );
+    const squeezePoint = <T extends { y: number }>(point: T): T => ({ ...point, y: squeezeY(point.y) });
+    // Hash rows are spaced wide (fewer rows) so the field reads as zoomed in.
+    const yardStep = BLITZ_HASH_ROW_SPACING;
+    const hashRows = [displayLosY - yardStep / 2, displayLosY + yardStep / 2];
+    while (hashRows[0] - yardStep > 3) hashRows.unshift(hashRows[0] - yardStep);
+    while (hashRows[hashRows.length - 1] + yardStep < 97) hashRows.push(hashRows[hashRows.length - 1] + yardStep);
+    // Surfaces are spaced for full-size bubbles. With the small playbook symbols an attached TE or a wing
+    // would look detached (a wing reads like a slot), so draw them tight to the tackle and move the DE
+    // aligned on them by the same amount. Display only: the rules and answer keys are unchanged.
+    const tackles = { left: blitzPreview.offensePlayers.find((p) => p.id === "LT"), right: blitzPreview.offensePlayers.find((p) => p.id === "RT") };
+    const surfaceShift: Record<string, number> = {};
+    (["left", "right"] as const).forEach((side) => {
+      const tackle = tackles[side];
+      if (!tackle) return;
+      const out = side === "left" ? -1 : 1;
+      const onSide = blitzPreview.offensePlayers.filter((p) => (p.x - tackle.x) * out > 0.5);
+      const attached = onSide.find((p) => !(p as { wing?: boolean }).wing && Math.abs(p.y - losY) < 0.5 && Math.abs(p.x - tackle.x) <= 8);
+      let surfaceX = tackle.x;
+      if (attached) {
+        surfaceX = tackle.x + out * BLITZ_TIGHT_SURFACE_GAP;
+        surfaceShift[attached.id] = surfaceX - attached.x;
+      }
+      const wing = onSide.find((p) => (p as { wing?: boolean }).wing && Math.abs(p.x - tackle.x) <= 14);
+      if (wing) surfaceShift[wing.id] = surfaceX + out * BLITZ_TIGHT_SURFACE_GAP - wing.x;
+    });
+    const shiftedSurfaces = blitzPreview.offensePlayers.filter((p) => surfaceShift[p.id]);
+    // A DL player shaded on a moved surface (6i/6/7T/9T, within a shade of his x) moves with him.
+    const defenseShift: Record<string, number> = {};
+    blitzPreview.defensePlayers.forEach((defender) => {
+      if (defender.y - losY > 15) return;
+      const surface = shiftedSurfaces.find((p) => Math.abs(defender.x - p.x) <= 2.5);
+      if (surface) defenseShift[defender.id] = surfaceShift[surface.id];
+    });
+    const offensePlayers = blitzPreview.offensePlayers.map((p) => squeezePoint({ ...p, x: p.x + (surfaceShift[p.id] ?? 0) }));
+    return {
+      offensePlayers,
+      defensePlayers: blitzPreview.defensePlayers.map((p) => squeezePoint({ ...p, x: p.x + (defenseShift[p.id] ?? 0) })),
+      routeOverlays: blitzQuizDisplayOverlays.map((overlay) => {
+        const dx = overlay.pathway ? defenseShift[overlay.pathway.defenderId] ?? 0 : 0;
+        let path = stopPathAtOffenseCircles(overlay.path.map((point) => squeezePoint({ ...point, x: point.x + dx })), offensePlayers);
+        // A deep defender (like a hash-board FS) can line up so deep that his drop is only a few yards.
+        // Push the end of a deep pathway down so the line and arrow show clearly below the letter.
+        if (overlay.pathway && isDeepCoverageBlitzPathway(overlay.pathway.pathwayId) && path.length >= 2) {
+          const start = path[0];
+          const end = path[path.length - 1];
+          const endY = Math.min(94, Math.max(end.y, start.y + BLITZ_MIN_DEEP_PATH_DEPTH));
+          if (endY !== end.y) {
+            const stretch = end.y === start.y ? 1 : (endY - start.y) / (end.y - start.y);
+            path = path.map((point, index) => (
+              index === 0 ? point
+              : index === path.length - 1 ? { ...point, y: endY }
+              : { ...point, y: start.y + (point.y - start.y) * stretch }
+            ));
+          }
+        }
+        return {
+          ...overlay,
+          path,
+          labelY: overlay.labelY === undefined ? undefined : squeezeY(overlay.labelY),
+        };
+      }),
+      fieldTags: blitzFieldTags.map(squeezePoint),
+      hashRows,
+      // Playbook notes under each defender: his assignment, in the pathway color.
+      defenseNotes: Object.fromEntries(blitzQuizDisplayOverlays
+        .filter((overlay) => overlay.pathway && overlay.label)
+        .map((overlay) => [overlay.pathway!.defenderId, { lines: [overlay.label], color: BLITZ_NOTE_TEXT_COLORS[overlay.color] ?? overlay.color }])),
+    };
+  }, [blitzFieldTags, blitzPreview.defensePlayers, blitzPreview.losY, blitzPreview.offensePlayers, blitzQuizDisplayOverlays]);
 
   const blitzQuizDefenderIds = useMemo(() => (
     blitzPreview.defensePlayers.map((player) => player.id)
@@ -923,16 +1058,22 @@ export function BlitzBoard({
             </div>
           </div>
           <TrainingFieldComponent
-            offensePlayers={blitzPreview.offensePlayers}
+            offensePlayers={blitzFieldDisplay.offensePlayers}
             dimOffenseOnAnswers
-            defensePlayers={blitzPreview.defensePlayers}
-            routeOverlays={blitzQuizDisplayOverlays}
+            smallOffense
+            fieldHashMarkRows={blitzFieldDisplay.hashRows}
+            playbook={{
+              yardUnits: { offense: BLITZ_UNITS_PER_YARD * BLITZ_OFFENSE_DEPTH_SCALE, defense: BLITZ_UNITS_PER_YARD * BLITZ_DEPTH_SCALE },
+              defenseNotes: blitzFieldDisplay.defenseNotes,
+            }}
+            defensePlayers={blitzFieldDisplay.defensePlayers}
+            routeOverlays={blitzFieldDisplay.routeOverlays}
             routeOverlaysOnTop
-            fieldTags={blitzFieldTags}
+            fieldTags={blitzFieldDisplay.fieldTags}
             enhancedLandmarks
             wideFieldMarks
             fieldHashXs={blitzPreview.hashXs}
-            losReferenceY={blitzPreview.losY}
+            losReferenceY={BLITZ_DISPLAY_LOS_Y}
             incorrectDefenseIds={incorrectBlitzQuizDefenderIds}
             onDefenseClick={blitzViewMode === "quiz" ? setSelectedBlitzQuizDefenderId : undefined}
           />
