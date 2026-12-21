@@ -172,7 +172,7 @@ function RunGameField({
     <svg
       ref={svgRef}
       viewBox="0 0 100 86"
-      className="h-auto w-full rounded-3xl border border-emerald-950 bg-[#0b7f5a] shadow-inner"
+      className="h-auto w-full rounded-2xl border bg-emerald-700 shadow-inner"
       onPointerMove={handlePointerMove}
       onPointerUp={stopDragging}
       onPointerLeave={stopDragging}
@@ -186,11 +186,23 @@ function RunGameField({
         </marker>
       </defs>
 
-      <rect x="2" y="2" width="96" height="82" rx="3" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="0.35" />
-      {[24, 40, 56, 72].map((y) => (
-        <line key={y} x1="7" x2="93" y1={y} y2={y} stroke="rgba(255,255,255,0.15)" strokeWidth="0.35" />
+      {/* Playbook art style, matching the shared field: soft center light, yard lines with hash ticks, blue LOS. */}
+      <defs>
+        <radialGradient id="run-game-field-light" cx="50%" cy="50%" r="55%">
+          <stop offset="0%" stopColor="rgba(255,255,255,0.06)" />
+          <stop offset="100%" stopColor="rgba(255,255,255,0)" />
+        </radialGradient>
+      </defs>
+      <rect x="0" y="0" width="100" height="86" fill="url(#run-game-field-light)" />
+      {[16, 26, 36, 46, 66, 76].map((y) => (
+        <g key={y}>
+          <line x1="0" x2="100" y1={y} y2={y} stroke="rgba(255,255,255,0.25)" strokeWidth="0.2" />
+          {[8, 92].map((x) => (
+            <line key={x} x1={x - 0.9} x2={x + 0.9} y1={y} y2={y} stroke="rgba(255,255,255,0.55)" strokeWidth="0.25" />
+          ))}
+        </g>
       ))}
-      <line x1="6" x2="94" y1="56" y2="56" stroke="rgba(255,255,255,0.78)" strokeDasharray="1.2 1.2" strokeWidth="0.4" />
+      <line x1="0" x2="100" y1="56" y2="56" stroke="#93c5fd" strokeWidth="0.4" />
 
       {players.map((player) => {
         const isBlocker = activeBlockers.includes(player.id as RunGameBlockerId);
@@ -205,16 +217,42 @@ function RunGameField({
             }}
           >
             {player.group === "offense" && !FIXED_OL_IDS.includes(player.id as (typeof FIXED_OL_IDS)[number]) ? (
-              // Offensive skill players are drawn playbook style: a white letter with a navy outline. The OL are navy
-              // circles and the defenders orange circles, so the two sides stay easy to tell apart.
+              // Offensive skill players in playbook style: colored ovals with their letter (QB white, backs blue,
+              // Y green, receivers red); a wrong answer turns the oval red with a light ring.
               <>
                 {/* Invisible circle keeps the old click target. */}
                 <circle cx={player.x} cy={player.y} r={4.2} fill="transparent" />
+                <ellipse
+                  cx={player.x}
+                  cy={player.y}
+                  rx={3.6}
+                  ry={2.5}
+                  fill={isIncorrect ? "#dc2626" : getRunGameSkillFill(player.label)}
+                  stroke={isIncorrect ? "#fecaca" : "none"}
+                  strokeWidth="0.5"
+                />
+                <text x={player.x} y={player.y + 1} textAnchor="middle" fill={!isIncorrect && isRunGameQuarterback(player.label) ? "#1e3a8a" : "white"} fontSize="2.8" fontWeight="700">
+                  {isRunGameQuarterback(player.label) ? "Q" : player.label}
+                </text>
+              </>
+            ) : (
+              player.group === "offense" ? (
+                // OL in playbook style: open ovals with the center as a square (red when the answer is wrong).
+                <>
+                  <circle cx={player.x} cy={player.y} r={4.2} fill="transparent" />
+                  {player.id === "C" ? (
+                    <rect x={player.x - 2.6} y={player.y - 2.2} width={5.2} height={4.4} fill={isIncorrect ? "#dc2626" : "#047857"} stroke="rgba(255,255,255,0.9)" strokeWidth="0.45" />
+                  ) : (
+                    <ellipse cx={player.x} cy={player.y} rx={3.4} ry={2.2} fill={isIncorrect ? "#dc2626" : "#047857"} stroke="rgba(255,255,255,0.9)" strokeWidth="0.45" />
+                  )}
+                </>
+              ) : (
+                // Defenders in playbook style: a bare white letter with a navy outline.
                 <text
                   x={player.x}
                   y={player.y + 1.6}
                   textAnchor="middle"
-                  fill={isIncorrect ? "#ef4444" : "white"}
+                  fill="white"
                   stroke="#1e3a8a"
                   strokeWidth="0.8"
                   strokeLinejoin="round"
@@ -226,21 +264,7 @@ function RunGameField({
                 >
                   {player.label}
                 </text>
-              </>
-            ) : (
-              <>
-                <circle
-                  cx={player.x}
-                  cy={player.y}
-                  r={4.2}
-                  fill={player.group === "offense" ? (isIncorrect ? "#ef4444" : "#1e3a8a") : "#f15a24"}
-                  stroke="rgba(255,255,255,0.42)"
-                  strokeWidth="0.35"
-                />
-                <text x={player.x} y={player.y + 1.1} textAnchor="middle" fill="white" fontSize="2.6" fontWeight="900">
-                  {player.label}
-                </text>
-              </>
+              )
             )}
           </g>
         );
@@ -342,6 +366,18 @@ function RunGameField({
       </text>
     </svg>
   );
+}
+
+function isRunGameQuarterback(label: string) {
+  return label === "QB" || label === "Q";
+}
+
+// Playbook skill colors, matching the shared field: QB white, backs blue, Y green, receivers red.
+function getRunGameSkillFill(label: string) {
+  if (isRunGameQuarterback(label)) return "#f8fafc";
+  if (["RB", "R", "F", "FB"].includes(label)) return "#3b82f6";
+  if (label === "Y" || label === "TE") return "#22c55e";
+  return "#ef4444";
 }
 
 export function RunGameBoard({ isAdmin = false }: { isAdmin?: boolean }) {

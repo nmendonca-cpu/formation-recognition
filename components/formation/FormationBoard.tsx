@@ -31,11 +31,64 @@ function spreadFormationX(x: number) {
   return 50 + Math.sign(offset) * Math.min(spread, 46);
 }
 
-function getCenteredFormationField(players: { x: number; y: number }[]) {
+const CENTERED_FORMATION_OL_IDS = ["LT", "LG", "C", "RG", "RT"];
+// Skill players closer than this many OL spacings form one group (bunch, stack, TE + wing) that keeps
+// its spacing in OL spacings, so bunch rules (point one spacing outside attached, 0.75 either side) hold.
+const CENTERED_FORMATION_GROUP_GAP = 1.3;
+
+// Spreads the skill players on one side of the ball. The line spreads with spreadFormationX, but a
+// curved spread would squeeze the outside receivers together and break apex alignments (troop: #3
+// halfway between the tackle and #2, #2 halfway between #3 and #1). Instead every gap from the tackle
+// to #1 scales by one factor, so relative spacing holds; tight groups keep the line's own scale.
+function spreadFormationSide<T extends { id: string; x: number }>(skill: T[], tackleX: number, olSpacing: number): Map<T, number> {
+  const result = new Map<T, number>();
+  if (!skill.length) return result;
+  const dir = Math.sign(skill[0].x - 50) || 1;
+  const sorted = [...skill].sort((a, b) => Math.abs(a.x - 50) - Math.abs(b.x - 50));
+  const groups: T[][] = [];
+  let previousX = tackleX;
+  sorted.forEach((player) => {
+    const tight = Math.abs(player.x - previousX) <= olSpacing * CENTERED_FORMATION_GROUP_GAP;
+    // The first player tight to the tackle starts a group that spreads with the line (see touchesTackle).
+    if (tight && groups.length) groups[groups.length - 1].push(player);
+    else groups.push([player]);
+    previousX = player.x;
+  });
+  const tackleSpread = spreadFormationX(tackleX);
+  const outermost = sorted[sorted.length - 1];
+  const outerSpread = spreadFormationX(outermost.x);
+  const rawSpan = Math.abs(outermost.x - tackleX) || 1;
+  // One factor for every gap between the tackle and #1, so #1 lands where the line spread puts him.
+  const sideScale = Math.abs(outerSpread - tackleSpread) / rawSpan;
+  const groupScale = CENTERED_FORMATION_INNER_SPREAD;
+  groups.forEach((group) => {
+    const touchesTackle = Math.abs(group[0].x - tackleX) <= olSpacing * CENTERED_FORMATION_GROUP_GAP;
+    // A group anchors on its middle player, or on the tackle when it is attached to the line.
+    const anchorRaw = touchesTackle ? tackleX : group[Math.floor((group.length - 1) / 2)].x;
+    const anchorSpread = touchesTackle ? tackleSpread : tackleSpread + (anchorRaw - tackleX) * sideScale;
+    group.forEach((player) => {
+      const x = anchorSpread + (player.x - anchorRaw) * groupScale;
+      result.set(player, 50 + dir * Math.min(Math.abs(x - 50), 46));
+    });
+  });
+  return result;
+}
+
+function getCenteredFormationField(players: { id: string; x: number; y: number }[]) {
   // Offense sits above the line of scrimmage (smaller y is deeper in the backfield).
+  const line = players.filter((player) => CENTERED_FORMATION_OL_IDS.includes(player.id)).sort((a, b) => a.x - b.x);
+  const leftTackleX = line[0]?.x ?? 40;
+  const rightTackleX = line[line.length - 1]?.x ?? 60;
+  const olSpacing = line.length > 1 ? (rightTackleX - leftTackleX) / (line.length - 1) : 5;
+  const isSkillOutside = (player: { id: string; x: number }) =>
+    !CENTERED_FORMATION_OL_IDS.includes(player.id) && (player.x > rightTackleX + 0.5 || player.x < leftTackleX - 0.5);
+  const sideX = new Map([
+    ...spreadFormationSide(players.filter((player) => isSkillOutside(player) && player.x > 50), rightTackleX, olSpacing),
+    ...spreadFormationSide(players.filter((player) => isSkillOutside(player) && player.x < 50), leftTackleX, olSpacing),
+  ]);
   const spreadPlayers = players.map((player) => ({
     ...player,
-    x: spreadFormationX(player.x),
+    x: sideX.get(player) ?? spreadFormationX(player.x),
     y: LOS_Y + (player.y - LOS_Y) * CENTERED_FORMATION_DEPTH_SPREAD,
   }));
   const ys = spreadPlayers.map((player) => player.y);
@@ -44,6 +97,8 @@ function getCenteredFormationField(players: { x: number; y: number }[]) {
     offensePlayers: spreadPlayers.map((player) => ({ ...player, y: player.y + shiftY })),
     losReferenceY: LOS_Y + shiftY,
     largeOffense: true,
+    // Playbook art style; the depth spread stretches each yard.
+    playbook: { yardUnits: { offense: 5.2 * CENTERED_FORMATION_DEPTH_SPREAD, defense: 5.2 * CENTERED_FORMATION_DEPTH_SPREAD }, offenseSize: "large" as const },
   };
 }
 
@@ -326,7 +381,7 @@ export function FormationBoard(props: any) {
   ) : mode === "quiz" ? (
               <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
                 <div className="space-y-4">
-                  <TrainingField offensePlayers={displayFormation.players} />
+                  <TrainingField offensePlayers={displayFormation.players} playbook={{ yardUnits: { offense: 5.2, defense: 5.2 }, offenseSize: "large" }} />
                   <div className="rounded-2xl border-2 border-slate-300 bg-white p-5 shadow-sm">
                     <div className="mb-4 text-base font-bold text-slate-800">Your Answers</div>
                     <div className="grid gap-4 md:grid-cols-3">
@@ -432,6 +487,7 @@ export function FormationBoard(props: any) {
                     editableOffense
                     lockedOffenseIds={[]}
                     onMoveOffense={moveEditorPlayer}
+                    playbook={{ yardUnits: { offense: 5.2, defense: 5.2 }, offenseSize: "large" }}
                     overlayLabel="Drag any player to edit the formation. Use Save to keep your changes."
                   />
                   <div className="space-y-4">

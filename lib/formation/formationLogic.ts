@@ -75,7 +75,8 @@ const REFERENCE_FIELD_HEIGHT = (OL_TANGENT_WIDTH + 2) * 9 / 19 - 2;
 export const BUBBLE_Y = (40 / REFERENCE_FIELD_HEIGHT) * 100;
 export const OFF_Y = LOS_Y - BUBBLE_Y;
 export const WING_Y = OFF_Y;
-const EMPTY_RB_Y = 28;
+// Off-ball players share one depth, so the empty RB lines up level with the off-ball receivers.
+const EMPTY_RB_Y = OFF_Y;
 const LEGACY_WING_Y = 30;
 // Round up one 40px diameter at the OL-tangent field's height (377.89px).
 const BACKFIELD_DEPTH_GAP = 10.6;
