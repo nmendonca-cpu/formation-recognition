@@ -2397,14 +2397,17 @@ const existingStats =
         .select("season")
         .eq("school", currentUser.teamCode);
       if (error) {
+        console.error("Could not load archived seasons", error);
         setArchivedSeasons([]);
         return;
       }
       const seasons = Array.from(new Set((data ?? []).map((row) => row.season as string))).sort().reverse();
       setArchivedSeasons(seasons);
     };
+    // Re-check whenever the leaderboard opens, so a season archived while the app is open shows up.
+    if (mode !== "leaderboard") return;
     void loadArchivedSeasons();
-  }, [currentUser?.teamCode]);
+  }, [currentUser?.teamCode, mode]);
 
   useEffect(() => {
     const loadAccountDirectory = async () => {
