@@ -202,8 +202,8 @@ export const DEFAULT_ROUTE_TEMPLATES: Record<(typeof PASS_CONCEPT_ROUTE_OPTIONS)
     { lateral: 0.15, depth: 20 },
   ],
   Dig: [
-    { lateral: 0, depth: 12 },
-    { lateral: -12.2, depth: 12 },
+    { lateral: 0, depth: 15 },
+    { lateral: -12.2, depth: 15 },
   ],
   Post: [
     { lateral: 0.2, depth: 8.2 },
