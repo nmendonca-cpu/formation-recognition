@@ -206,9 +206,9 @@ export const DEFAULT_ROUTE_TEMPLATES: Record<(typeof PASS_CONCEPT_ROUTE_OPTIONS)
     { lateral: -12.2, depth: 15 },
   ],
   Post: [
-    { lateral: 0.2, depth: 8.2 },
-    { lateral: -3.8, depth: 14.6 },
-    { lateral: -8.9, depth: 20 },
+    { lateral: 0.2, depth: 12 },
+    { lateral: -2.6, depth: 17.8 },
+    { lateral: -5.4, depth: 23.5 },
   ],
   Bender: [
     { lateral: 0, depth: 9.5 },
@@ -219,8 +219,8 @@ export const DEFAULT_ROUTE_TEMPLATES: Record<(typeof PASS_CONCEPT_ROUTE_OPTIONS)
   ],
   Wheel: [
     { lateral: 2.1, depth: 4.1 },
-    { lateral: 8.6, depth: 5.2 },
-    { lateral: 12.8, depth: 8.4 },
+    { lateral: 11.2, depth: 5.2 },
+    { lateral: 13.3, depth: 7.4 },
     { lateral: 13.8, depth: 20 },
   ],
   "Matt Curl": [
@@ -349,6 +349,27 @@ export function buildRoutePath(
       });
     }
   }
+  if (routeName === "Wheel") {
+    // Fake flat, then turn up: the flat stem carries out until the go finishes just outside the numbers.
+    const endX = side === "right" ? ROUTE_WHEEL_END_X.right : ROUTE_WHEEL_END_X.left;
+    const extra = (endX - last.x) * outsideDir;
+    if (extra > 0) {
+      path.forEach((point, index) => {
+        if (index >= 2) point.x += outsideDir * extra;
+      });
+    }
+  }
+  if (routeName === "Matt Curl") {
+    // The post stem works inside to just outside the near hash before curling back to the QB.
+    const postTop = path[2];
+    const stopX = getHash(side) + outsideDir * ROUTE_MATT_CURL_HASH_GAP;
+    const extra = (postTop.x - stopX) * outsideDir;
+    if (extra > 0) {
+      path.forEach((point, index) => {
+        if (index >= 2) point.x -= outsideDir * extra;
+      });
+    }
+  }
   if (routeName === "Fadestop") {
     // A wide receiver near the sideline would have his 45 degree comeback squashed against it, so the
     // whole stem slides inside far enough for the full comeback to fit.
@@ -368,12 +389,17 @@ export function buildRoutePath(
 const ROUTE_SIDELINE_MIN_X = 5;
 const ROUTE_SIDELINE_MAX_X = 95;
 const ROUTE_MIDDLE_STOP = 4;
+// The wheel's go finishes slightly outside the numbers (numbers sit at field x 12 / 88).
+const ROUTE_WHEEL_END_X = { left: 8, right: 92 } as const;
+// The Matt Curl's post stem stops this many field units outside the near hash.
+const ROUTE_MATT_CURL_HASH_GAP = 2;
 // Slant angle: yards gained upfield per field unit across, with a minimum rise for short slants.
 const ROUTE_SLANT_YARDS_PER_UNIT = 0.22;
 const ROUTE_SLANT_MIN_RISE_YARDS = 4.5;
 // Where each breaking route finishes, and how it stretches to get there:
 // lastPoint = slide the end of a flat break; fromStart = widen the whole route; fromBreak = widen only
-// the break after a vertical stem. Hitch, Curl, Fade, Seam, Wheel and Fadestop keep their templates.
+// the break after a vertical stem. Hitch, Fade, Seam and Fadestop keep their templates;
+// Wheel and Matt Curl get their own stretches in buildRoutePath.
 // climbYardsPerUnit: extra depth per field unit of added width (deep crossers keep climbing).
 const ROUTE_MAX_DEPTH_YARDS = 24;
 const ROUTE_BREAK_TARGETS: Record<string, { target: "middle" | "nearHash" | "farHash" | "sideline"; stretch: "lastPoint" | "fromStart" | "fromBreak"; climbYardsPerUnit?: number }> = {
