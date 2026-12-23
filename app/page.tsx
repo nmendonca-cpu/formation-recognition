@@ -11,6 +11,7 @@ import { BlitzBoard } from "@/components/blitz/BlitzBoard";
 import { FilmPlayer } from "@/components/film/FilmPlayer";
 import { FormationBoard } from "@/components/formation/FormationBoard";
 import { PassConceptBoard } from "@/components/passConcept/PassConceptBoard";
+import { CoverageBoard } from "@/components/coverage/CoverageBoard";
 import { RunGameBoard } from "@/components/runGame/RunGameBoard";
 import { RunFitBoard } from "@/components/runFit/RunFitBoard";
 import { StuntBoard } from "@/components/stunt/StuntBoard";
@@ -124,7 +125,7 @@ import {
   type LineSpacing,
 } from "@/lib/formation/formationLogic";
 
-type AppMode = "study" | "alignment" | "offense_build" | "film" | "quiz" | "editor" | "account" | "leaderboard" | "concept" | "run_game" | "run_fit" | "blitz" | "stunt";
+type AppMode = "study" | "alignment" | "offense_build" | "film" | "quiz" | "editor" | "account" | "leaderboard" | "concept" | "run_game" | "run_fit" | "blitz" | "stunt" | "coverage";
 type AppSection = "offense" | "defense" | "admin";
 type ScoreMode = "quiz" | "offense_build" | "alignment" | "film" | "concept" | "blitz" | "stunt";
 type LeaderboardMode = ScoreMode;
@@ -240,6 +241,7 @@ const MODE_OPTIONS: { value: AppMode; label: string; title: string; section: App
   { value: "run_fit", label: "Run Fit", title: "RUN FIT MODE", section: "defense" },
   { value: "blitz", label: "Blitz Mode", title: "BLITZ MODE", section: "defense" },
   { value: "stunt", label: "Stunt Mode", title: "STUNT MODE", section: "defense" },
+  { value: "coverage", label: "Coverage Mode", title: "COVERAGE MODE", section: "defense" },
   { value: "editor", label: "Formation Editor", title: "FORMATION EDITOR", section: "admin" },
   { value: "account", label: "Account", title: "ACCOUNT", section: "admin", hiddenFromNav: true },
   { value: "leaderboard", label: "Leaderboard", title: "LEADERBOARD", section: "admin", hiddenFromNav: true },
@@ -4668,9 +4670,9 @@ const existingStats =
                 <div className="min-w-[220px]">
                   {mode === "leaderboard" ? null : mode === "offense_build" ? (
                     <div className="rounded-md border bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700">Foothill</div>
-                  ) : mode === "film" || mode === "concept" || mode === "run_fit" || mode === "blitz" || mode === "stunt" ? (
+                  ) : mode === "film" || mode === "concept" || mode === "run_fit" || mode === "blitz" || mode === "stunt" || mode === "coverage" ? (
                     <div className="rounded-md border bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700">
-                      {mode === "film" ? "Film Library" : mode === "concept" ? "Concept Board" : mode === "run_fit" ? "Fit Board" : mode === "blitz" ? "Blitz Board" : "Stunt Board"}
+                      {mode === "film" ? "Film Library" : mode === "concept" ? "Concept Board" : mode === "run_fit" ? "Fit Board" : mode === "blitz" ? "Blitz Board" : mode === "coverage" ? "Coverage Board" : "Stunt Board"}
                     </div>
                   ) : (
                     <details className="relative">
@@ -4709,7 +4711,7 @@ const existingStats =
                     </details>
                   )}
                 </div>
-                {mode === "offense_build" || mode === "film" || mode === "concept" || mode === "leaderboard" || mode === "run_fit" || mode === "blitz" || mode === "stunt" ? null : (
+                {mode === "offense_build" || mode === "film" || mode === "concept" || mode === "leaderboard" || mode === "run_fit" || mode === "blitz" || mode === "stunt" || mode === "coverage" ? null : (
                   <div className="min-w-[120px]">
                     <Select value={personnelFilter} onValueChange={(value: string) => { setPersonnelFilter(value); setIndex(0); }}>
                       <SelectTrigger>
@@ -4964,6 +4966,8 @@ const existingStats =
               />
             ) : mode === "concept" ? (
               <PassConceptBoard {...passConceptBoardProps} />
+            ) : mode === "coverage" ? (
+              <CoverageBoard TrainingFieldComponent={TrainingField} />
             ) : mode === "run_game" ? (
               <RunGameBoard isAdmin={Boolean(currentUser?.isAdmin)} />
             ) : mode === "film" ? (
