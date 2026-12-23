@@ -271,7 +271,8 @@ function getRunGameOffensePlayers(formation: RunGameFormation): RunGamePlayer[] 
     { id: "RG", label: "RG", x: 59, y: 56, group: "offense" },
     { id: "RT", label: "RT", x: 68, y: 56, group: "offense" },
     { id: "TE", label: "TE", x: 78, y: 60, group: "offense" },
-    { id: "QB", label: "QB", x: 50, y: 66, group: "offense" },
+    // Under center: QB tangent to the center (two 4.2 radii = 8.4 below the C).
+    { id: "QB", label: "QB", x: 50, y: 64.4, group: "offense" },
     { id: "RB", label: "RB", x: 50, y: 77, group: "offense" },
   ];
 

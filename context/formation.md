@@ -3,10 +3,11 @@
 - Rule-built formations, not freehand.
 - 11 players: 5 OL, QB, 5 skill. Legal LOS count.
 - Skill players snap to buckets: attached, wing, slot, normal split, tight split, bunch, stack.
-- X is on ball unless the formation calls for an exception. Off-ball receivers and wings sit one bubble behind the LOS at the OL-tangent reference size.
+- X is on ball unless the formation calls for an exception. Off-ball receivers, wings and the empty RB sit 1 yard off the LOS (5.2 field units per yard).
 - TE/wing: tight to EMOLOS or flexed to slot.
 - Empty: keep structure, RB to slot opposite pass strength (unless exception).
-- Backfield: `o-qb-gun` is the shared center landmark for the gun QB and the under-center RB, about 5 yards deep. Offset gun RBs use `o-rb-left` or `o-rb-right`. The Pro FB depth is halfway between the under-center QB and the RB.
+- Backfield: the under-center QB is tucked right behind the C. `o-qb-gun` is the shotgun QB, 4 yards deep; offset gun RBs use `o-rb-left` or `o-rb-right` at the same depth. The under-center RB uses `o-rb-under`, about 5 yards deep. The Pro FB depth is halfway between the under-center QB and the RB.
+- Hashes are pulled in (35% of the way from attached to wide); slots sit on the hash. OL splits are tight and the playbook symbols scale with the field width.
 - Quiz answers must use the same selectable landmarks as users.
 - Wing answers for Dog and B Trips use the off-ball wing landmark next to the tackle. In Bunch and Bunch Closed, H uses the inside bunch landmark.
 - B Trey: Z answer-key landmark at wing/flex spot.

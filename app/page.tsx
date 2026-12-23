@@ -121,6 +121,7 @@ import {
   getLineXs,
   getOffenseAnswerKeyFromFormation,
   getOffenseBuildLandmarks,
+  type LineSpacing,
 } from "@/lib/formation/formationLogic";
 
 type AppMode = "study" | "alignment" | "offense_build" | "film" | "quiz" | "editor" | "account" | "leaderboard" | "concept" | "run_game" | "run_fit" | "blitz" | "stunt";
@@ -369,6 +370,8 @@ function Circle({ player, sublabel, color = "bg-orange-600", text = "text-white"
 const PLAYER_LETTER_OUTLINE = {
   navy: "[-webkit-text-stroke:4px_#1e3a8a]",
 } as const;
+// Smaller defender letters (Alignment and Blitz boards): font size plus a matching thinner outline.
+const SMALL_PLAYER_LETTER_CLASS = "!text-[18px] [-webkit-text-stroke:3px_#1e3a8a]";
 
 const PLAYER_LETTER_FILL = {
   white: "text-white",
@@ -377,9 +380,10 @@ const PLAYER_LETTER_FILL = {
   yellow: "text-yellow-300",
 } as const;
 
-function PlayerLetter({ player, sublabel, outline = "navy", fill = "white", className = "" }: {
+function PlayerLetter({ player, sublabel, outline = "navy", fill = "white", className = "", small = false }: {
   player: PlayerDot;
   sublabel?: string;
+  small?: boolean;
   outline?: keyof typeof PLAYER_LETTER_OUTLINE;
   fill?: keyof typeof PLAYER_LETTER_FILL;
   className?: string;
@@ -390,7 +394,7 @@ function PlayerLetter({ player, sublabel, outline = "navy", fill = "white", clas
       style={{ left: `${player.x}%`, top: `${player.y}%` }}
     >
       <span
-        className={`whitespace-nowrap text-[23px] font-black italic leading-none tracking-tight ${PLAYER_LETTER_OUTLINE[outline]} [paint-order:stroke_fill] [filter:drop-shadow(0_2px_2px_rgba(0,0,0,0.45))] ${PLAYER_LETTER_FILL[fill]}`}
+        className={`whitespace-nowrap text-[23px] font-black italic leading-none tracking-tight ${small ? SMALL_PLAYER_LETTER_CLASS : PLAYER_LETTER_OUTLINE[outline]} [paint-order:stroke_fill] [filter:drop-shadow(0_2px_2px_rgba(0,0,0,0.45))] ${PLAYER_LETTER_FILL[fill]}`}
       >
         {player.id}
       </span>
@@ -734,6 +738,9 @@ function PlaybookFieldMarkings({ losY, hashXs, yardUnits, sidelineInset, offense
 // "ghost" for the yellow answer spot.
 type PlaybookOffenseState = "default" | "neutral" | "correct" | "incorrect" | "ghost";
 
+// Scales with the field when TrainingField sets --offense-symbol-scale (otherwise 1).
+const PLAYBOOK_SYMBOL_SCALE_STYLE: React.CSSProperties = { transform: "scale(var(--offense-symbol-scale, 1))" };
+
 function PlaybookOffensePlayer({ player, isLineman, state = "default", className = "", large = false }: {
   player: PlayerDot;
   isLineman: boolean;
@@ -747,7 +754,7 @@ function PlaybookOffensePlayer({ player, isLineman, state = "default", className
   if (isLineman) {
     return (
       <div className={wrapperClass} style={{ left: `${player.x}%`, top: `${player.y}%` }}>
-        <div className={`border-2 border-white/90 bg-emerald-700 ${player.id === "C" ? (large ? "h-[24px] w-[28px]" : "h-[16px] w-[19px]") : (large ? "h-[24px] w-[36px] rounded-[50%]" : "h-[16px] w-[24px] rounded-[50%]")}`} />
+        <div style={PLAYBOOK_SYMBOL_SCALE_STYLE} className={`border-2 border-white/90 bg-emerald-700 ${player.id === "C" ? (large ? "h-[24px] w-[28px]" : "h-[16px] w-[19px]") : (large ? "h-[24px] w-[36px] rounded-[50%]" : "h-[16px] w-[24px] rounded-[50%]")}`} />
       </div>
     );
   }
@@ -767,7 +774,7 @@ function PlaybookOffensePlayer({ player, isLineman, state = "default", className
   }[state];
   return (
     <div className={wrapperClass} style={{ left: `${player.x}%`, top: `${player.y}%` }}>
-      <div className={`flex items-center justify-center rounded-[50%] font-bold leading-none ${large ? "h-[28px] w-[40px] text-[14px]" : "h-[18px] w-[26px] text-[10px]"} ${tone}`}>
+      <div style={PLAYBOOK_SYMBOL_SCALE_STYLE} className={`flex items-center justify-center rounded-[50%] font-bold leading-none ${large ? "h-[28px] w-[40px] text-[14px]" : "h-[18px] w-[26px] text-[10px]"} ${tone}`}>
         {player.id === "QB" ? "Q" : player.id === "RB" ? "R" : player.id}
       </div>
     </div>
@@ -969,6 +976,8 @@ function TrainingField({
   offenseGhostOffset = 0,
   dimOffenseOnAnswers = false,
   largeOffense = false,
+  scaleOffenseSymbolsFromWidth,
+  smallDefenseLetters = false,
   smallOffense = false,
   playbook,
   fieldHashMarkRows,
@@ -1016,6 +1025,10 @@ function TrainingField({
   offenseGhostOffset?: number;
   dimOffenseOnAnswers?: boolean;
   largeOffense?: boolean;
+  // Field width (px) at which the playbook offense symbols are drawn at their normal size; they scale from there.
+  scaleOffenseSymbolsFromWidth?: number;
+  // Draw defender letters (and their answer ghosts) smaller.
+  smallDefenseLetters?: boolean;
   // Smaller offense circles, for boards that need more room (Blitz).
   smallOffense?: boolean;
   // Playbook board style (field markings, offense symbols, notes under defenders, thin pathways).
@@ -1039,6 +1052,22 @@ function TrainingField({
   onFieldTagClick?: (id: string) => void;
 }) {
   const [drag, setDrag] = useState<{ id: string; type: "offense" | "defense" | "defense_ghost" | "route_overlay" | "route_point"; pointIndex?: number; lastX?: number; lastY?: number } | null>(null);
+  // Optional: grow the playbook offense symbols with the field, so spacing tuned at the reference width
+  // looks the same on every screen.
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const [offenseSymbolScale, setOffenseSymbolScale] = useState<number | null>(null);
+  useEffect(() => {
+    const field = fieldRef.current;
+    if (!field || !scaleOffenseSymbolsFromWidth) {
+      setOffenseSymbolScale(null);
+      return;
+    }
+    const update = () => setOffenseSymbolScale(field.clientWidth / scaleOffenseSymbolsFromWidth);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(field);
+    return () => observer.disconnect();
+  }, [scaleOffenseSymbolsFromWidth]);
   const routeLineStyle = ROUTE_LINE_STYLE as RouteLineStyle;
   const maybeFlipX = (x: number, enabled: boolean) => (enabled ? 100 - x : x);
   const maybeFlipY = (y: number, enabled: boolean) => (enabled ? 100 - y - offenseShiftY : y);
@@ -1320,6 +1349,8 @@ function TrainingField({
 
   return (
     <div
+      ref={fieldRef}
+      style={offenseSymbolScale ? ({ "--offense-symbol-scale": offenseSymbolScale } as React.CSSProperties) : undefined}
       className={`relative aspect-[19/9] w-full overflow-hidden rounded-2xl border bg-emerald-700 select-none ${hasDraggableItems ? "touch-none" : ""} ${drag ? "cursor-grabbing" : ""}`}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
@@ -1519,7 +1550,7 @@ function TrainingField({
           }}
         >
           {/* Answer ghost: the correct spot, as a yellow defender letter. Wrong placements stay red. */}
-          <div className="flex h-10 w-10 items-center justify-center whitespace-nowrap text-[23px] font-black italic tracking-tight text-yellow-300 [-webkit-text-stroke:4px_#1e3a8a] [paint-order:stroke_fill] [filter:drop-shadow(0_2px_2px_rgba(0,0,0,0.45))]">{p.id}</div>
+          <div className={`flex h-10 w-10 items-center justify-center whitespace-nowrap font-black italic tracking-tight text-yellow-300 ${smallDefenseLetters ? "text-[18px] [-webkit-text-stroke:3px_#1e3a8a]" : "text-[23px] [-webkit-text-stroke:4px_#1e3a8a]"} [paint-order:stroke_fill] [filter:drop-shadow(0_2px_2px_rgba(0,0,0,0.45))]`}>{p.id}</div>
         </div>
       ))}
       {offensePlayers.map((p) => {
@@ -1590,6 +1621,7 @@ function TrainingField({
           >
             <PlayerLetter
               sublabel={playbook ? undefined : defenseSublabels?.[p.id]}
+              small={smallDefenseLetters}
               player={p}
               fill={incorrectDefenseIds.includes(p.id) ? "red" : "white"}
               className={editableDefense ? "cursor-grab active:cursor-grabbing" : onDefenseClick ? "cursor-pointer" : ""}
@@ -2626,13 +2658,15 @@ const existingStats =
   const displayFormation = useMemo(() => {
     let base;
     const buildName = mode === "offense_build" ? flipCallSide(current.name) : current.name;
+    // Formation Trainer boards (study, quiz, offensive build, editor) pull the hashes in; Alignment uses the wide line.
+    const lineSpacing: LineSpacing = mode === "alignment" ? true : ["study", "quiz", "offense_build", "editor"].includes(mode) ? "formation" : false;
 
     if (current.playbook === "Wing T" || current.name.startsWith("Wing T")) {
-      base = buildWingTFormation(buildName, mode === "alignment");
+      base = buildWingTFormation(buildName, lineSpacing);
     } else if (current.playbook === "Foothill") {
-      base = buildFoothillFormation(buildName, mode === "alignment");
+      base = buildFoothillFormation(buildName, lineSpacing);
     } else {
-      base = buildProFormation(buildName, mode === "alignment");
+      base = buildProFormation(buildName, lineSpacing);
     }
 
     if (mode === "offense_build") {

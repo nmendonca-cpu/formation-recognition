@@ -1,6 +1,9 @@
 import { getBlitzOriginX, type FrontMode } from "@/lib/blitz/blitzLogic";
 
 export type Side = "left" | "right";
+// Line spacing: true = alignment (wide) line, false = tight line, "formation" = Formation Trainer
+// (tight line with the hashes pulled in, so the skill players outside the hashes get more room).
+export type LineSpacing = boolean | "formation";
 export type PlaybookKey = "Foothill" | "Pro" | "Wing T";
 export type Family = "Spread" | "I" | "12p" | "Wing T";
 export type LandmarkLayer = "dl" | "lb" | "cb" | "db" | "offense";
@@ -82,6 +85,23 @@ const LEGACY_WING_Y = 30;
 const BACKFIELD_DEPTH_GAP = 10.6;
 export const QB_UNDER_Y = LOS_Y - BACKFIELD_DEPTH_GAP;
 const I_FULLBACK_Y = QB_UNDER_Y - BACKFIELD_DEPTH_GAP;
+// Formation Trainer draws smaller playbook symbols (24px C, 28px QB on a 950px-wide field), so the
+// under-center QB tucks in right behind the center.
+const FORMATION_QB_UNDER_GAP = 6;
+export function getQbUnderY(wide: LineSpacing = false) {
+  return wide === "formation" ? LOS_Y - FORMATION_QB_UNDER_GAP : QB_UNDER_Y;
+}
+// Formation Trainer depths in yards, on the boards' scale of 5.2 field units per yard: off-ball players
+// (wings, slots, off receivers, empty RB) sit 1 yard off the LOS and the shotgun QB and offset gun RBs 4 yards deep.
+const FORMATION_UNITS_PER_YARD = 5.2;
+const FORMATION_OFF_BALL_YARDS = 1;
+const FORMATION_GUN_YARDS = 4;
+export function getOffY(wide: LineSpacing = false) {
+  return wide === "formation" ? LOS_Y - FORMATION_OFF_BALL_YARDS * FORMATION_UNITS_PER_YARD : OFF_Y;
+}
+export function getGunY(wide: LineSpacing = false) {
+  return wide === "formation" ? LOS_Y - FORMATION_GUN_YARDS * FORMATION_UNITS_PER_YARD : QB_GUN_Y;
+}
 const I_TAILBACK_Y = I_FULLBACK_Y - BACKFIELD_DEPTH_GAP;
 export const QB_GUN_Y = 10;
 export const RB_DOT_Y = QB_GUN_Y;
@@ -90,14 +110,16 @@ export const CB_Y = 79;
 export const DB_Y = 94;
 export const DL_Y = 47;
 export const WING_OUTSIDE_LB_OFFSET = 3.4;
+// Formation Trainer hash: this fraction of the way from the attached landmark to the wide landmark.
+const FORMATION_HASH_FRACTION = 0.35;
 export const FIELD_LABELS = { left: "Left", right: "Right" } as const;
 
 export function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
 }
 
-export function getLineXs(wide = false) {
-  return wide ? ALIGNMENT_OLINE_X : TIGHT_OLINE_X;
+export function getLineXs(wide: LineSpacing = false) {
+  return wide === true ? ALIGNMENT_OLINE_X : TIGHT_OLINE_X;
 }
 
 export function getFormationLineXs(formation: FormationMeta): number[] {
@@ -105,7 +127,7 @@ export function getFormationLineXs(formation: FormationMeta): number[] {
   return FIXED_OL_IDS.map((id, index) => formation.players.find((player) => player.id === id)?.x ?? fallback[index]);
 }
 
-export function baseLine(wide = false): PlayerDot[] {
+export function baseLine(wide: LineSpacing = false): PlayerDot[] {
   const xs = getLineXs(wide);
   return [
     { id: "LT", x: xs[0], y: LOS_Y },
@@ -120,55 +142,59 @@ export function getWide(side: Side) {
   return side === "right" ? 92 : 8;
 }
 
-export function getAttached(side: Side, wide = false, gaps = 1) {
+export function getAttached(side: Side, wide: LineSpacing = false, gaps = 1) {
   const xs = getLineXs(wide);
   const attachSpacing = (xs[1] - xs[0]) * gaps;
   return side === "right" ? xs[4] + attachSpacing : xs[0] - attachSpacing;
 }
 
-export function getFlexTe(side: Side, wide = false) {
+export function getFlexTe(side: Side, wide: LineSpacing = false) {
   return getAttached(side, wide) + (side === "right" ? 6 : -6);
 }
 
-export function getWing(side: Side, wide = false) {
+export function getWing(side: Side, wide: LineSpacing = false) {
   return getAttached(side, wide) + (side === "right" ? 4.125 : -4.125);
 }
 
-function getBunchSpacing(side: Side, wide: boolean) {
+function getBunchSpacing(side: Side, wide: LineSpacing) {
   const xs = getLineXs(wide);
   return (xs[1] - xs[0]) * (side === "right" ? 1 : -1);
 }
 
-export function getBunchWing(side: Side, wide = false) {
+export function getBunchWing(side: Side, wide: LineSpacing = false) {
   return getBunchMiddle(side, wide) - 0.75 * getBunchSpacing(side, wide);
 }
 
-export function getBunchMiddle(side: Side, wide = false) {
+export function getBunchMiddle(side: Side, wide: LineSpacing = false) {
   return getAttached(side, wide) + getBunchSpacing(side, wide);
 }
 
-export function getBunchOutside(side: Side, wide = false) {
+export function getBunchOutside(side: Side, wide: LineSpacing = false) {
   return getBunchMiddle(side, wide) + 0.75 * getBunchSpacing(side, wide);
 }
 
-export function getSlot(side: Side, wide = false) {
+export function getSlot(side: Side, wide: LineSpacing = false) {
   const direction = side === "right" ? 1 : -1;
   const tightLine = getLineXs(false);
   const bubbleWidth = tightLine[1] - tightLine[0];
   const slotX = getHash(side, wide);
-  const wingLbX = getWing(side, wide) + direction * WING_OUTSIDE_LB_OFFSET;
+  // Formation Trainer shows offense only, so the slot only needs one bubble outside the wing.
+  const wingLbX = getWing(side, wide) + (wide === "formation" ? 0 : direction * WING_OUTSIDE_LB_OFFSET);
   // Leave one bubble between a slot-aligned overhang and the outside wing fit.
   const clearanceX = wingLbX + direction * bubbleWidth;
   return side === "right" ? Math.max(slotX, clearanceX) : Math.min(slotX, clearanceX);
 }
 
-function getOnLineSlot(side: Side, wide = false) {
+function getOnLineSlot(side: Side, wide: LineSpacing = false) {
   // Leave room for the outside receiver when the hash board clamps that receiver to the sideline.
   return getHash(side, wide) + (side === "right" ? -0.5 : 0.5);
 }
 
-export function getHash(side: Side, wide = false) {
-  return getMidpoint(getAttached(side, wide), getWide(side));
+export function getHash(side: Side, wide: LineSpacing = false) {
+  const attached = getAttached(side, wide);
+  // Formation Trainer pulls the hashes in from halfway between attached and the wide landmark.
+  if (wide === "formation") return attached + (getWide(side) - attached) * FORMATION_HASH_FRACTION;
+  return getMidpoint(attached, getWide(side));
 }
 
 export function getOppositeSide(side: Side): Side {
@@ -280,7 +306,7 @@ export function dedupeLandmarks(points: Landmark[]) {
   return out;
 }
 
-export function buildFoothillFormation(call: string, wide = false): FormationMeta {
+export function buildFoothillFormation(call: string, wide: LineSpacing = false): FormationMeta {
   const side: Side = call.includes("Left") ? "left" : "right";
   const other: Side = side === "right" ? "left" : "right";
   const isEmpty = call.includes("Empty");
@@ -289,107 +315,107 @@ export function buildFoothillFormation(call: string, wide = false): FormationMet
   const isGun = !isEmpty && (isKing || isQueen);
   const foothillBaseCalls = ["Bunch Closed", "B Trips", "B Trey", "B Doubles", "Trips", "Trey", "Troop", "Bunch", "Doubles", "Dog", "Quad"] as const;
   const base = foothillBaseCalls.find((baseCall) => call.startsWith(baseCall)) ?? (call.startsWith("B ") ? `${call.split(" ")[0]} ${call.split(" ")[1]}` : call.split(" ")[0]);
-  const players: PlayerDot[] = [...baseLine(wide), { id: "QB", x: 50, y: isGun || isEmpty ? QB_GUN_Y : QB_UNDER_Y }];
+  const players: PlayerDot[] = [...baseLine(wide), { id: "QB", x: 50, y: isGun || isEmpty ? getGunY(wide) : getQbUnderY(wide) }];
   const add = (id: string, x: number, y: number, wing?: true) => players.push(wing ? { id, x, y, wing } : { id, x, y });
 
   if (!isEmpty) {
-    add("RB", isGun ? (isKing ? 58 : isQueen ? 42 : 50) : 50, isGun ? QB_GUN_Y : RB_DOT_Y);
+    add("RB", isGun ? (isKing ? 58 : isQueen ? 42 : 50) : 50, isGun ? getGunY(wide) : RB_DOT_Y);
   }
 
   switch (base) {
     case "Trips":
       add("Y", getAttached(side, wide), LOS_Y);
-      add("H", getWing(side, wide), WING_Y, true);
-      add("Z", getWide(side), OFF_Y);
+      add("H", getWing(side, wide), getOffY(wide), true);
+      add("Z", getWide(side), getOffY(wide));
       add("X", getWide(other), LOS_Y);
       break;
     case "Trey":
       add("Y", getAttached(side, wide), LOS_Y);
-      add("H", getSlot(side, wide), OFF_Y);
-      add("Z", getWide(side), OFF_Y);
+      add("H", getSlot(side, wide), getOffY(wide));
+      add("Z", getWide(side), getOffY(wide));
       add("X", getWide(other), LOS_Y);
       break;
     case "Troop": {
       const yX = getFlexTe(side, wide);
-      const zX = wide ? (side === "right" ? 96 : 4) : getWide(side);
+      const zX = wide === true ? (side === "right" ? 96 : 4) : getWide(side);
       const hX = getSlot(side, wide);
       add("Y", yX, LOS_Y);
-      add("H", hX, OFF_Y);
-      add("Z", zX, OFF_Y);
+      add("H", hX, getOffY(wide));
+      add("Z", zX, getOffY(wide));
       add("X", getWide(other), LOS_Y);
       break;
     }
     case "Bunch":
       if (isEmpty) {
-        add("H", getBunchWing(side, wide), OFF_Y);
+        add("H", getBunchWing(side, wide), getOffY(wide));
         add("Y", getBunchMiddle(side, wide), LOS_Y);
-        add("Z", getBunchOutside(side, wide), OFF_Y);
+        add("Z", getBunchOutside(side, wide), getOffY(wide));
         add("X", getWide(other), LOS_Y);
-        add("RB", getSlot(other, wide), EMPTY_RB_Y);
+        add("RB", getSlot(other, wide), getOffY(wide));
       } else {
-        add("H", getBunchWing(side, wide), OFF_Y);
+        add("H", getBunchWing(side, wide), getOffY(wide));
         add("Y", getBunchMiddle(side, wide), LOS_Y);
-        add("Z", getBunchOutside(side, wide), OFF_Y);
+        add("Z", getBunchOutside(side, wide), getOffY(wide));
         add("X", getWide(other), LOS_Y);
       }
       break;
     case "Bunch Closed":
       add("Y", getAttached(side, wide), LOS_Y);
-      add("H", getBunchWing(other, wide), OFF_Y);
+      add("H", getBunchWing(other, wide), getOffY(wide));
       add("X", getBunchMiddle(other, wide), LOS_Y);
-      add("Z", getBunchOutside(other, wide), OFF_Y);
+      add("Z", getBunchOutside(other, wide), getOffY(wide));
       break;
     case "Doubles":
       // Y/Z stay on the called side. X/H are opposite the called side, which becomes strong pass.
       add("Y", getAttached(side, wide), LOS_Y);
-      add("Z", getWide(side), OFF_Y);
-      add("H", getSlot(other, wide), OFF_Y);
+      add("Z", getWide(side), getOffY(wide));
+      add("H", getSlot(other, wide), getOffY(wide));
       add("X", getWide(other), LOS_Y);
       break;
     case "Dog": {
       // H is opposite the called side in a true wing alignment so wing-surface detection can identify it cleanly.
       const hX = getWing(other, wide);
       add("Y", getAttached(side, wide), LOS_Y);
-      add("Z", getWide(side), OFF_Y);
-      add("H", hX, WING_Y, true);
+      add("Z", getWide(side), getOffY(wide));
+      add("H", hX, getOffY(wide), true);
       add("X", getWide(other), LOS_Y);
       break;
     }
     case "B Trips":
       add("Y", getAttached(side, wide), LOS_Y);
-      add("H", getWing(other, wide), WING_Y, true);
-      add("Z", getSlot(other, wide), OFF_Y);
+      add("H", getWing(other, wide), getOffY(wide), true);
+      add("Z", getSlot(other, wide), getOffY(wide));
       add("X", getWide(other), LOS_Y);
       break;
     case "B Trey":
       add("Y", getAttached(side, wide), LOS_Y);
-      add("Z", getFlexTe(other, wide), OFF_Y);
-      add("H", getMidpoint(getFlexTe(other, wide), getWide(other)), OFF_Y);
+      add("Z", getFlexTe(other, wide), getOffY(wide));
+      add("H", getMidpoint(getFlexTe(other, wide), getWide(other)), getOffY(wide));
       add("X", getWide(other), LOS_Y);
       break;
     case "B Doubles":
       add("Y", getAttached(side, wide), LOS_Y);
-      add("H", getWing(side, wide), WING_Y, true);
-      add("Z", getSlot(other, wide), OFF_Y);
+      add("H", getWing(side, wide), getOffY(wide), true);
+      add("Z", getSlot(other, wide), getOffY(wide));
       add("X", getWide(other), LOS_Y);
       break;
     case "Quad":
       add("Y", getOnLineSlot(side, wide), LOS_Y);
-      add("Z", getWide(side), OFF_Y);
-      add("H", getSlot(other, wide), OFF_Y);
+      add("Z", getWide(side), getOffY(wide));
+      add("H", getSlot(other, wide), getOffY(wide));
       add("X", getWide(other), LOS_Y);
       break;
     default:
       add("Y", getAttached(side, wide), LOS_Y);
-      add("H", getSlot(side, wide), OFF_Y);
-      add("Z", getWide(side), OFF_Y);
+      add("H", getSlot(side, wide), getOffY(wide));
+      add("Z", getWide(side), getOffY(wide));
       add("X", getWide(other), LOS_Y);
       break;
   }
 
   if (isEmpty && base !== "Bunch") {
     const emptyBackSide: Side = base === "Doubles" ? side : other;
-    add("RB", getSlot(emptyBackSide, wide), EMPTY_RB_Y);
+    add("RB", getSlot(emptyBackSide, wide), getOffY(wide));
   }
 
   const passStrength: Side = computePassStrengthFromEligibles(players, side, {
@@ -410,7 +436,7 @@ export function buildFoothillFormation(call: string, wide = false): FormationMet
   };
 }
 
-export function buildWingTFormation(call: string, wide = false): FormationMeta {
+export function buildWingTFormation(call: string, wide: LineSpacing = false): FormationMeta {
   const side: Side = call.includes("Left") ? "left" : "right";
   const other: Side = side === "right" ? "left" : "right";
   const isUnbalanced = call.includes("Unbalanced");
@@ -419,7 +445,7 @@ export function buildWingTFormation(call: string, wide = false): FormationMeta {
   const isDoubleWing = call.startsWith("Double Wing");
   const isClosed = call.startsWith("Wing T Closed");
 
-  const players: PlayerDot[] = [...baseLine(wide), { id: "QB", x: 50, y: QB_UNDER_Y }];
+  const players: PlayerDot[] = [...baseLine(wide), { id: "QB", x: 50, y: getQbUnderY(wide) }];
   const add = (id: string, x: number, y: number, wing?: true) => players.push(wing ? { id, x, y, wing } : { id, x, y });
   const xs = getLineXs(wide);
   const useFarBackfield = isFar;
@@ -435,14 +461,14 @@ export function buildWingTFormation(call: string, wide = false): FormationMeta {
   add("Y", getAttached(side, wide), LOS_Y);
 
   if (isDoubleWing) {
-    add("Z", getWing(side, wide), WING_Y, true);
-    add("H", getAttached(other, wide), WING_Y, true);
+    add("Z", getWing(side, wide), getOffY(wide), true);
+    add("H", getAttached(other, wide), getOffY(wide), true);
     add("X", getWide(other), LOS_Y);
   } else if (isClosed) {
-    add("Z", getSlot(other, wide), OFF_Y);
+    add("Z", getSlot(other, wide), getOffY(wide));
     add("X", getWide(other), LOS_Y);
   } else {
-    add("Z", getWing(side, wide), WING_Y, true);
+    add("Z", getWing(side, wide), getOffY(wide), true);
     if (isUnbalanced) {
       add("X", getWide(side), LOS_Y);
     } else {
@@ -470,7 +496,7 @@ export function buildWingTFormation(call: string, wide = false): FormationMeta {
   };
 }
 
-export function buildProFormation(call: string, wide = false): FormationMeta {
+export function buildProFormation(call: string, wide: LineSpacing = false): FormationMeta {
   const side: Side = call.includes("Left") ? "left" : "right";
   const other: Side = side === "right" ? "left" : "right";
   const isFar = call.includes("Far");
@@ -479,7 +505,7 @@ export function buildProFormation(call: string, wide = false): FormationMeta {
   const isAce = call.startsWith("Ace") && !call.startsWith("Ace Trey");
   const isAceTrey = call.startsWith("Ace Trey");
   const isFlank = call.startsWith("Flank");
-  const players: PlayerDot[] = [...baseLine(wide), { id: "QB", x: 50, y: QB_UNDER_Y }];
+  const players: PlayerDot[] = [...baseLine(wide), { id: "QB", x: 50, y: getQbUnderY(wide) }];
   const add = (id: string, x: number, y: number, wing?: true) => players.push(wing ? { id, x, y, wing } : { id, x, y });
   const xs = getLineXs(wide);
   const fbX = isFar ? (side === "right" ? xs[1] : xs[3]) : isNear ? (side === "right" ? xs[3] : xs[1]) : 50;
@@ -496,26 +522,26 @@ export function buildProFormation(call: string, wide = false): FormationMeta {
   if (isISlot) {
     add("Y", getAttached(side, wide), LOS_Y);
     add("X", getWide(other), LOS_Y);
-    add("Z", getSlot(other, wide), OFF_Y);
+    add("Z", getSlot(other, wide), getOffY(wide));
   }
   if (isAce) {
     add("Y", getAttached(side, wide), LOS_Y);
     add("U", getAttached(other, wide), LOS_Y);
-    add("Z", getWide(side), OFF_Y);
-    add("X", getWide(other), OFF_Y);
+    add("Z", getWide(side), getOffY(wide));
+    add("X", getWide(other), getOffY(wide));
     add("RB", 50, RB_DOT_Y);
   }
   if (isAceTrey) {
     add("Y", getAttached(side, wide), LOS_Y);
     add("U", getAttached(other, wide), LOS_Y);
-    add("Z", getSlot(side, wide), OFF_Y);
-    add("X", getWide(side), OFF_Y);
+    add("Z", getSlot(side, wide), getOffY(wide));
+    add("X", getWide(side), getOffY(wide));
     add("RB", 50, RB_DOT_Y);
   }
   if (isFlank) {
     add("Y", getAttached(side, wide), LOS_Y);
-    add("U", getAttached(side, wide, 2), WING_Y, true);
-    add("Z", getSlot(other, wide), OFF_Y);
+    add("U", getAttached(side, wide, 2), getOffY(wide), true);
+    add("Z", getSlot(other, wide), getOffY(wide));
     add("X", getWide(other), LOS_Y);
     add("RB", 50, RB_DOT_Y);
   }
@@ -550,29 +576,31 @@ export function getDefaultCustomLandmarkPosition(layer: "dl" | "lb" | "cb" | "db
 }
 
 export function getOffenseBuildLandmarks(formation?: FormationMeta): Landmark[] {
-  const leftAttached = getAttached("left", false);
-  const rightAttached = getAttached("right", false);
-  const leftSlot = getSlot("left", false);
-  const rightSlot = getSlot("right", false);
+  const leftAttached = getAttached("left", "formation");
+  const rightAttached = getAttached("right", "formation");
+  const leftSlot = getSlot("left", "formation");
+  const rightSlot = getSlot("right", "formation");
   const landmarks: Landmark[] = [
-    { id: "o-qb-under", x: 50, y: QB_UNDER_Y, layer: "offense" },
-    { id: "o-qb-gun", x: 50, y: QB_GUN_Y, layer: "offense" },
-    { id: "o-rb-left", x: 42, y: QB_GUN_Y, layer: "offense" },
-    { id: "o-rb-right", x: 58, y: QB_GUN_Y, layer: "offense" },
+    { id: "o-qb-under", x: 50, y: getQbUnderY("formation"), layer: "offense" },
+    { id: "o-qb-gun", x: 50, y: getGunY("formation"), layer: "offense" },
+    // The under-center RB stays at his usual depth, deeper than the 4-yard gun QB.
+    { id: "o-rb-under", x: 50, y: RB_DOT_Y, layer: "offense" },
+    { id: "o-rb-left", x: 42, y: getGunY("formation"), layer: "offense" },
+    { id: "o-rb-right", x: 58, y: getGunY("formation"), layer: "offense" },
     { id: "o-y-left", x: leftAttached, y: LOS_Y, layer: "offense" },
     { id: "o-y-right", x: rightAttached, y: LOS_Y, layer: "offense" },
-    { id: "o-y-flex-left", x: getFlexTe("left", false), y: LOS_Y, layer: "offense" },
-    { id: "o-y-flex-right", x: getFlexTe("right", false), y: LOS_Y, layer: "offense" },
-    { id: "o-h-wing-left", x: getWing("left", false), y: WING_Y, layer: "offense" },
-    { id: "o-h-wing-right", x: getWing("right", false), y: WING_Y, layer: "offense" },
-    { id: "o-slot-left-on", x: getOnLineSlot("left"), y: LOS_Y, layer: "offense" },
-    { id: "o-slot-right-on", x: getOnLineSlot("right"), y: LOS_Y, layer: "offense" },
-    { id: "o-slot-left", x: leftSlot, y: OFF_Y, layer: "offense" },
-    { id: "o-slot-right", x: rightSlot, y: OFF_Y, layer: "offense" },
+    { id: "o-y-flex-left", x: getFlexTe("left", "formation"), y: LOS_Y, layer: "offense" },
+    { id: "o-y-flex-right", x: getFlexTe("right", "formation"), y: LOS_Y, layer: "offense" },
+    { id: "o-h-wing-left", x: getWing("left", "formation"), y: getOffY("formation"), layer: "offense" },
+    { id: "o-h-wing-right", x: getWing("right", "formation"), y: getOffY("formation"), layer: "offense" },
+    { id: "o-slot-left-on", x: getOnLineSlot("left", "formation"), y: LOS_Y, layer: "offense" },
+    { id: "o-slot-right-on", x: getOnLineSlot("right", "formation"), y: LOS_Y, layer: "offense" },
+    { id: "o-slot-left", x: leftSlot, y: getOffY("formation"), layer: "offense" },
+    { id: "o-slot-right", x: rightSlot, y: getOffY("formation"), layer: "offense" },
     { id: "o-wide-left-on", x: 8, y: LOS_Y, layer: "offense" },
     { id: "o-wide-right-on", x: 92, y: LOS_Y, layer: "offense" },
-    { id: "o-wide-left-off", x: 8, y: OFF_Y, layer: "offense" },
-    { id: "o-wide-right-off", x: 92, y: OFF_Y, layer: "offense" },
+    { id: "o-wide-left-off", x: 8, y: getOffY("formation"), layer: "offense" },
+    { id: "o-wide-right-off", x: 92, y: getOffY("formation"), layer: "offense" },
   ];
 
   if (formation?.backfield === "Empty") {
@@ -591,9 +619,9 @@ export function getOffenseBuildLandmarks(formation?: FormationMeta): Landmark[] 
   if (formation?.name.toLowerCase().includes("bunch")) {
     (["left", "right"] as const).forEach((side) => {
       landmarks.push(
-        { id: `o-bunch-${side}-h`, x: getBunchWing(side, false), y: OFF_Y, layer: "offense" },
+        { id: `o-bunch-${side}-h`, x: getBunchWing(side, false), y: getOffY("formation"), layer: "offense" },
         { id: `o-bunch-${side}-y`, x: getBunchMiddle(side, false), y: LOS_Y, layer: "offense" },
-        { id: `o-bunch-${side}-z`, x: getBunchOutside(side, false), y: OFF_Y, layer: "offense" },
+        { id: `o-bunch-${side}-z`, x: getBunchOutside(side, false), y: getOffY("formation"), layer: "offense" },
         { id: `o-bunch-${side}-x-point`, x: getBunchMiddle(side, false), y: LOS_Y, layer: "offense" },
       );
     });
