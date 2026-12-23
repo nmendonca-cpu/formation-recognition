@@ -139,6 +139,7 @@ export function AlignmentBoard(props: any) {
         </div>
         <div className="relative isolate">
           <TrainingField
+            smallDefenseLetters
             offensePlayers={displayFormation.players}
             defensePlayers={alignmentViewMode === "study" ? alignmentStudyPlayers : alignmentPlayers}
             defenseSublabels={defenseSublabels}

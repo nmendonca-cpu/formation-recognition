@@ -7,7 +7,15 @@ import { Select, SelectContent, SelectDivider, SelectGroup, SelectItem, SelectLa
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CheckCircle2, Shuffle, XCircle } from "lucide-react";
-import { FIELD_LABELS, LOS_Y, baseLine, type Side } from "@/lib/formation/formationLogic";
+import { FIELD_LABELS, LOS_Y, baseLine, getHash, type Side } from "@/lib/formation/formationLogic";
+
+// Formation Trainer symbols are drawn at normal size on a 950px-wide field and scale with the field from
+// there, so the tight line and the tucked-in QB look the same on every screen.
+const FORMATION_SYMBOL_REFERENCE_WIDTH = 950;
+// Hash marks for the Formation Trainer's pulled-in hashes (raw field x).
+const FORMATION_HASH_XS = [getHash("left", "formation"), getHash("right", "formation")];
+// Props every Formation Trainer field shares.
+const FORMATION_FIELD_PROPS = { fieldHashXs: FORMATION_HASH_XS, scaleOffenseSymbolsFromWidth: FORMATION_SYMBOL_REFERENCE_WIDTH };
 
 // The defensive Formation Trainer shows offense only, so it has room to spare: it centers the
 // formation on the field, uses bigger player circles, and spreads the players out so they don't touch.
@@ -15,10 +23,13 @@ import { FIELD_LABELS, LOS_Y, baseLine, type Side } from "@/lib/formation/format
 // the sidelines move out only a little so they stay on the field.
 // Deep: the backfield's distance from the line of scrimmage is stretched.
 const CENTERED_FORMATION_INNER_WIDTH = 20;
-const CENTERED_FORMATION_INNER_SPREAD = 1.5;
+// Tight OL splits: the line keeps its own spacing (the symbols are sized to it, see FORMATION_SYMBOL_REFERENCE_WIDTH).
+const CENTERED_FORMATION_INNER_SPREAD = 1;
 const CENTERED_FORMATION_OUTER_EDGE = 42;
 const CENTERED_FORMATION_OUTER_EDGE_SPREAD = 44;
 const CENTERED_FORMATION_DEPTH_SPREAD = 1.6;
+// A QB closer than this to the LOS is under center (gun QBs sit much deeper).
+const CENTERED_FORMATION_QB_UNDER_MAX_GAP = 8;
 
 function spreadFormationX(x: number) {
   const offset = x - 50;
@@ -89,7 +100,10 @@ function getCenteredFormationField(players: { id: string; x: number; y: number }
   const spreadPlayers = players.map((player) => ({
     ...player,
     x: sideX.get(player) ?? spreadFormationX(player.x),
-    y: LOS_Y + (player.y - LOS_Y) * CENTERED_FORMATION_DEPTH_SPREAD,
+    // An under-center QB stays tucked in behind the center; the rest of the backfield spreads deep.
+    y: player.id === "QB" && LOS_Y - player.y < CENTERED_FORMATION_QB_UNDER_MAX_GAP
+      ? player.y
+      : LOS_Y + (player.y - LOS_Y) * CENTERED_FORMATION_DEPTH_SPREAD,
   }));
   const ys = spreadPlayers.map((player) => player.y);
   const shiftY = ys.length ? 50 - (Math.min(...ys) + Math.max(...ys)) / 2 : 0;
@@ -97,6 +111,9 @@ function getCenteredFormationField(players: { id: string; x: number; y: number }
     offensePlayers: spreadPlayers.map((player) => ({ ...player, y: player.y + shiftY })),
     losReferenceY: LOS_Y + shiftY,
     largeOffense: true,
+    ...FORMATION_FIELD_PROPS,
+    // Hash marks spread like the players, so a slot on the hash still sits on the drawn hash.
+    fieldHashXs: FORMATION_HASH_XS.map(spreadFormationX),
     // Playbook art style; the depth spread stretches each yard.
     playbook: { yardUnits: { offense: 5.2 * CENTERED_FORMATION_DEPTH_SPREAD, defense: 5.2 * CENTERED_FORMATION_DEPTH_SPREAD }, offenseSize: "large" as const },
   };
@@ -199,6 +216,7 @@ export function FormationBoard(props: any) {
               <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
                 <div className="space-y-4">
                   <TrainingField
+                    {...FORMATION_FIELD_PROPS}
                     {...getCenteredFormationField(displayFormation.players)}
                     overlayLabel={`${displayFormation.playbook} • ${displayFormation.family} • ${displayFormation.personnel}P • Run ${FIELD_LABELS[displayFormation.runStrength]} • Pass ${FIELD_LABELS[displayFormation.passStrength]}`}
                   />
@@ -381,7 +399,7 @@ export function FormationBoard(props: any) {
   ) : mode === "quiz" ? (
               <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
                 <div className="space-y-4">
-                  <TrainingField offensePlayers={displayFormation.players} playbook={{ yardUnits: { offense: 5.2, defense: 5.2 }, offenseSize: "large" }} />
+                  <TrainingField {...FORMATION_FIELD_PROPS} offensePlayers={displayFormation.players} playbook={{ yardUnits: { offense: 5.2, defense: 5.2 }, offenseSize: "large" }} />
                   <div className="rounded-2xl border-2 border-slate-300 bg-white p-5 shadow-sm">
                     <div className="mb-4 text-base font-bold text-slate-800">Your Answers</div>
                     <div className="grid gap-4 md:grid-cols-3">
@@ -483,6 +501,7 @@ export function FormationBoard(props: any) {
               currentUser?.isAdmin ? (
                 <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
                   <TrainingField
+                    {...FORMATION_FIELD_PROPS}
                     offensePlayers={displayFormation.players}
                     editableOffense
                     lockedOffenseIds={[]}
@@ -605,6 +624,7 @@ export function FormationBoard(props: any) {
                     </div>
                   </div>
                   <TrainingField
+                    {...FORMATION_FIELD_PROPS}
                     offensePlayers={offenseBuildViewMode === "study" ? displayFormation.players : [...baseLine(false), ...offenseBuildPlayers]}
                     offenseLandmarks={offenseLandmarks}
                     offenseFeedbackMode={offenseBuildViewMode === "quiz" ? (showOffenseCheck ? "checked" : "building") : undefined}

@@ -75,6 +75,44 @@ for (const [calls, build] of [
   }
 }
 
+// Formation Trainer ("formation" line spacing) draws playbook ovals, not 40px bubbles: OL 36×24, C 28×24,
+// skill 40×28 px on a 950px-wide field, scaling with the field (FORMATION_SYMBOL_REFERENCE_WIDTH), so at
+// this check's 800px width they are 800/950 of that.
+const formationSymbolScale = 800 / 950;
+const symbolSize = (id) => (id === 'C' ? [28, 24] : ['LT', 'LG', 'RG', 'RT'].includes(id) ? [36, 24] : [40, 28]).map((px) => px * formationSymbolScale);
+// Distance from an oval's center to its edge in the direction (dx, dy).
+const ovalRadius = ([w, h], dx, dy) => {
+  const a = w / 2;
+  const b = h / 2;
+  const d = Math.hypot(dx, dy) || 1;
+  return (a * b) / Math.hypot(b * (dx / d), a * (dy / d));
+};
+function checkFormationBoard(name, players) {
+  boards++;
+  const pixels = players.map(({ id, x, y }) => ({ id, x: x * fieldWidth / 100, y: y * fieldHeight / 100 }));
+  for (const [i, player] of pixels.entries()) {
+    for (const other of pixels.slice(i + 1)) {
+      const dx = other.x - player.x;
+      const dy = other.y - player.y;
+      const reach = ovalRadius(symbolSize(player.id), dx, dy) + ovalRadius(symbolSize(other.id), dx, dy);
+      if (Math.hypot(dx, dy) < reach - 1e-9) {
+        console.log(`${name} | ${player.id} / ${other.id} | ${Math.hypot(dx, dy).toFixed(2)} px (needs ${reach.toFixed(2)})`);
+        overlaps++;
+      }
+    }
+  }
+}
+for (const [calls, build] of [
+  [formation.ALIGNMENT_CALLS, formation.buildFoothillFormation],
+  [formation.PRO_CALLS, formation.buildProFormation],
+  [formation.WING_T_CALLS, formation.buildWingTFormation],
+]) {
+  for (const call of calls) {
+    const layout = build(call, 'formation');
+    checkFormationBoard(`Formation Trainer | ${layout.playbook} ${call}`, layout.players);
+  }
+}
+
 for (const { value, call } of blitz.BLITZ_BASE_BOARD_OPTIONS) {
   for (const front of fronts) {
     for (const spot of ['mof', 'hash']) {

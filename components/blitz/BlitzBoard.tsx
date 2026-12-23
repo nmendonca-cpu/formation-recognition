@@ -1058,6 +1058,7 @@ export function BlitzBoard({
             </div>
           </div>
           <TrainingFieldComponent
+            smallDefenseLetters
             offensePlayers={blitzFieldDisplay.offensePlayers}
             dimOffenseOnAnswers
             smallOffense
